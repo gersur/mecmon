@@ -1,0 +1,23 @@
+mecmon
+Copyright 2026 the mecmon contributors
+
+This product is an independent implementation of the MEC0003 (Mega(USB)) UPS
+monitoring protocol. It is not affiliated with, sponsored by, or endorsed by
+Guangdong IDBK Software Technology Co., Ltd. (author of the UPSmart monitoring
+software) or by any UPS manufacturer named in the documentation.
+
+No source code, binary or other asset of UPSmart is included in this
+repository. Protocol behaviour was determined by interoperability analysis of
+the vendor application and from public documentation, including:
+
+  - Network UPS Tools (NUT), nutdrv_qx / ebkpro driver (GPL-2.0-or-later) —
+    referenced for the command index table and compatibility facts;
+    no NUT code is included.
+  - MEC0003 community projects, consulted for compatibility notes only, no code copied:
+    jeroentrappers/mec0003-ups, zommiommy/gcups-rs, AlessioSavelli/greencell-ups-monitor,
+    carl0sfelipe/nobreak-omarchy, VTFLAB/nut-krauler-mec0003-fix, Kri-stof/energenie-ups-linux,
+    mcanyucel/upsight, MuhammadAliKhan1/crown-ups-monitor, fiksamir/gear-gu1000ps-monitor,
+    jamess66/zircon-ups-monitor, dedvmedved-dot/proxmox-ups-monitor.
+
+"UPSmart", "Kenika" and other product names are trademarks of their respective
+owners and are used only to describe compatibility.

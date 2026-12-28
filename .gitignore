@@ -1,0 +1,20 @@
+# .NET build output
+bin/
+obj/
+artifacts/
+*.user
+
+# IDE / editors
+.vs/
+.idea/
+.vscode/*
+!.vscode/settings.json
+
+# local runtime state
+*.db
+*.db-wal
+*.db-shm
+
+# OS junk
+Thumbs.db
+.DS_Store
