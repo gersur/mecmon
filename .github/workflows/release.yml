@@ -31,7 +31,7 @@ jobs:
               "daemon:Mecmon.Daemon" \
               "ctl:Mecmon.Cli" \
               "agent:Mecmon.Agent" \
-              "ui:Mecmon.Ui.Desktop"; do
+              "ui:ui/Mecmon.Ui.Desktop"; do
               IFS=: read -r key proj <<< "$item"
               out="artifacts/publish/${key}-${rid}"
               extra=""
