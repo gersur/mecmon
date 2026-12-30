@@ -24,17 +24,7 @@ public sealed class ShutdownPolicy
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(outputOffDelays);
-        ArgumentOutOfRangeException.ThrowIfNegative(options.OnBatteryGraceSeconds);
-        ArgumentOutOfRangeException.ThrowIfNegative(options.OnBatteryLowSeconds);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.UpsOutputDelayMinutes);
-
-        if (options.UpsOutput is not (UpsOutputMode.Off or UpsOutputMode.StayOff))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(options),
-                options.UpsOutput,
-                "Unknown UPS output mode.");
-        }
+        options.Validate();
 
         _options = options;
         _timeProvider = timeProvider ?? TimeProvider.System;

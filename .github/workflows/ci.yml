@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./artifacts/publish/daemon-linux-x64/mecmond
+          ./artifacts/publish/daemon-linux-x64/mecmond --check-config
           ./artifacts/publish/ctl-linux-x64/mecmonctl history forecast
           ./artifacts/publish/agent-linux-x64/mecmon-agent
       - uses: actions/upload-artifact@v4

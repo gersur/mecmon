@@ -4,8 +4,10 @@
     <AssemblyName>mecmond</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <ProjectReference Include="../Mecmon.Api/Mecmon.Api.csproj" />
+    <ProjectReference Include="../Mecmon.Core/Mecmon.Core.csproj" />
+    <ProjectReference Include="../Mecmon.Drivers/Mecmon.Drivers.csproj" />
+    <ProjectReference Include="../Mecmon.Platform/Mecmon.Platform.csproj" />
     <ProjectReference Include="../Mecmon.Storage/Mecmon.Storage.csproj" />
+    <ProjectReference Include="../Mecmon.Transport/Mecmon.Transport.csproj" />
   </ItemGroup>
 </Project>

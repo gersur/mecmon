@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Mecmon.Core/Mecmon.Core.csproj" />
+    <ProjectReference Include="../../src/Mecmon.Daemon/Mecmon.Daemon.csproj" />
+    <ProjectReference Include="../../src/Mecmon.Storage/Mecmon.Storage.csproj" />
+  </ItemGroup>
+</Project>

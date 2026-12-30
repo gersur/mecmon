@@ -1,0 +1,137 @@
+# Configuration
+
+`mecmond` reads a JSON file (System.Text.Json source-generated, camelCase):
+
+| Platform | Config file | Data directory | Database |
+|---|---|---|---|
+| Linux | `/etc/mecmon/mecmon.json` | `/var/lib/mecmon/` | `/var/lib/mecmon/history.db` |
+| Windows | `%ProgramData%\mecmon\mecmon.json` | `%ProgramData%\mecmon\` | `%ProgramData%\mecmon\history.db` |
+
+`mecmond --config <path>` overrides the config path; `mecmond --check-config [--config <path>]`
+validates and exits. If the file does not exist the defaults below are used. An invalid
+file on startup makes `mecmond` log the validation error and exit with code 1. While
+running, the file is polled; a changed file is parsed and applied without restart, and an
+invalid reload is logged while the old configuration stays active.
+
+## Example
+
+```json
+{
+  "device": {
+    "transport": "auto",
+    "vendorId": "0001",
+    "productId": "0000",
+    "serialPort": null,
+    "sampleIntervalSeconds": 2,
+    "discoveryIntervalSeconds": 5
+  },
+  "shutdown": {
+    "onBatteryGraceSeconds": 120,
+    "onBatteryLowSeconds": 0,
+    "dryRun": false,
+    "upsOutput": "stayOff",
+    "upsOutputDelayMinutes": 3
+  },
+  "history": {
+    "enabled": true,
+    "maxSizeMb": 50,
+    "retentionDays": null,
+    "batchCommitSeconds": 30
+  },
+  "api": {
+    "http": { "enabled": false, "listen": "127.0.0.1:8080" },
+    "unixSocket": "/run/mecmon.sock",
+    "token": null
+  },
+  "notify": {
+    "desktop": true,
+    "smtp": null,
+    "webhook": null,
+    "events": []
+  },
+  "agent": { "enabled": false, "listen": "0.0.0.0:9443" },
+  "log": { "level": "info" }
+}
+```
+
+## `device`
+
+- `transport`: `auto`, `usb`, `serial` or `fake`. Default `auto`.
+  - `auto` / `usb`: OS USB enumeration (`HidD_*` on Windows, usbfs on Linux) with pacing
+    and single-flight probing.
+  - `fake`: built-in simulated MEC0003 UPS (nominal Q1 reply, firmware `V3.8`) for demos
+    and tests.
+  - `serial`: reserved and not wired in v1 (`mecmond` reports it as unsupported).
+- `vendorId`, `productId`: hexadecimal USB ids filtered during enumeration. Defaults
+  `0001` / `0000` (MEC0003 bridge).
+- `serialPort`: required only when `transport` is `serial`.
+- `sampleIntervalSeconds`: poll interval, minimum 1, default 2.
+- `discoveryIntervalSeconds`: wait between rediscovery attempts when no UPS is present,
+  minimum 1, default 5.
+
+## `shutdown`
+
+- `onBatteryGraceSeconds`: grace period after mains failure before shutdown is
+  scheduled. Default 120; `0` schedules immediately.
+- `onBatteryLowSeconds`: delay after `battery_low`; the earlier of the two deadlines
+  wins. Default 0; `0` schedules immediately when low battery is reported.
+- `dryRun`: when true the policy logs simulated shutdown events but sends no UPS command
+  and does not request an OS shutdown. Default false.
+- `upsOutput`: `off` or `stayOff`. Default `stayOff`.
+  - `off`: issue the OS shutdown only; no UPS output-off command is sent.
+  - `stayOff`: send the stay-off output-off command on the delay grid before the OS
+    shutdown is issued.
+- `upsOutputDelayMinutes`: 1–9 minutes on the fixed grid; default 3 (`0x88` is 3 min).
+  A running self-test is ignored as a mains failure (`utility_fail` is suppressed while
+  `self_test` is set).
+
+## `history`
+
+- `enabled`: default true. When false samples and events are dropped and no history is
+  written.
+- `maxSizeMb`: 1–50, default 50. Values above 50 are rejected at validation.
+- `retentionDays`: positive days, or `null` for the capacity maximum. Values above the
+  computed maximum are clamped with a warning.
+- `batchCommitSeconds`: commit interval, minimum 1, default 30.
+
+See `docs/retention.md` for the schema, scaling, pruning and forecast formula.
+
+## `api`
+
+- `api.http.enabled`: default false.
+- `api.http.listen`: `IP:port`, default `127.0.0.1:8080`.
+- `api.unixSocket`: Unix socket path on Linux, default `/run/mecmon.sock`.
+- `api.token`: bearer token; required whenever `api.http.listen` is not loopback.
+
+API listeners are wired in phase 7; validation already enforces the non-loopback token
+rule.
+
+## `notify`
+
+- `notify.desktop`: default true.
+- `notify.smtp`: `null` or `{ host, port=587, useTls=true, username, password, from,
+  to[] }`.
+- `notify.webhook`: optional URL.
+- `notify.events`: optional list of event names to notify on; blank names are rejected.
+
+Delivery is wired in phase 8.
+
+## `agent`
+
+- `agent.enabled`: default false.
+- `agent.listen`: `IP:port`, default `0.0.0.0:9443`.
+
+The remote shutdown agent protocol is wired in phase 10.
+
+## `log`
+
+- `log.level`: `debug`, `info`, `warning` or `error`; default `info`.
+- Logs go to standard output (systemd journald on Linux) with UTC timestamps and level
+  labels. Changing `log.level` while running takes effect on reload.
+
+## Hot reload
+
+Changes to `log.level`, `device.sampleIntervalSeconds`, `device.discoveryIntervalSeconds`
+and `history.*` are applied immediately. `shutdown.*` changes are applied once the policy
+is on mains (not during an active outage or scheduled shutdown). Changes to
+`device.transport`, ids or `serialPort` cause the current UPS session to be rediscovered.

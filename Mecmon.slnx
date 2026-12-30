@@ -20,6 +20,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Mecmon.Api.Tests/Mecmon.Api.Tests.csproj" />
     <Project Path="tests/Mecmon.Core.Tests/Mecmon.Core.Tests.csproj" />
+    <Project Path="tests/Mecmon.Daemon.Tests/Mecmon.Daemon.Tests.csproj" />
     <Project Path="tests/Mecmon.Driver.Tests/Mecmon.Driver.Tests.csproj" />
     <Project Path="tests/Mecmon.Storage.Tests/Mecmon.Storage.Tests.csproj" />
     <Project Path="tests/Mecmon.Transport.Tests/Mecmon.Transport.Tests.csproj" />

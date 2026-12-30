@@ -9,7 +9,7 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–5 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+**Phase 1–6 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
 `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
 factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
 decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
@@ -21,18 +21,20 @@ ordered UPS output-off then OS shutdown actions, `dryRun` emits no actions, stal
 ignored but deadlines still expire. Storage layer (`HistoryStore`, `HistoryWriter`,
 `HistoryForecast`, `HistoryOptions`): SQLite schema/scaled sample round-trip, WAL +
 incremental auto-vacuum, WAL-batched samples/events, age and size-cap retention pruning,
-`mecmonctl history forecast` (`docs/retention.md`).
+`mecmonctl history forecast` (`docs/retention.md`). Daemon host (`DaemonHost`), JSON
+source-generated config with validation and hot reload (`docs/config.md`), `MecmonLogger`,
+`IPaths`/`ISystemPower` platform seams, Linux/Windows paths, systemd `sd_notify`, fake
+device support, systemd unit (`Type=notify`) and udev rule.
 
-Next: **phase 6** — daemon host, config, logging, systemd/udev. Remaining phase-1
-placeholders: `Mecmon.Api/SpikeApi.cs`, `Mecmon.Daemon/Program.cs`, Agent `Program.cs` and
-the UI hello views.
+Next: **phase 7** — API + `mecmonctl`. Remaining phase-1 placeholders:
+`Mecmon.Api/SpikeApi.cs`, Agent `Program.cs` and the UI hello views.
 
 ## Build & test
 
 | Command | Notes |
 |---|---|
 | `dotnet build Mecmon.slnx -warnaserror` | any OS; warnings (incl. IL2xxx/IL3xxx) are errors |
-| `dotnet test Mecmon.slnx` | xunit suites (5 test projects) |
+| `dotnet test Mecmon.slnx` | xunit suites (6 test projects) |
 | `dotnet test Mecmon.slnx --collect:"XPlat Code Coverage"` | coverage via coverlet.collector |
 | `dotnet format Mecmon.slnx --verify-no-changes` | CI gate (whitespace, style analyzers, analyzers) |
 | `dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true` | needs `clang` + `zlib1g-dev` on Linux (`libicu76` at runtime); for `linux-arm64` add `-p:ObjCopyName=aarch64-linux-gnu-objcopy` and `gcc-aarch64-linux-gnu` |
@@ -51,6 +53,7 @@ Toolchain: .NET 11 SDK 11.0.101 (`net11.0`), Avalonia 12.2.2, xunit 2.9.3.
 |---|---|
 | `docs/PLAN.md` | locked decisions, layout, phases, retention maths, UI copy rules |
 | `docs/retention.md` | SQLite schema/scaling, WAL/batching, retention pruning, forecast formula/calibration |
+| `docs/config.md` | config paths, JSON schema/defaults/validation, hot reload, daemon options |
 | `docs/architecture.md` | driver/transport/canonical-model design, add-a-protocol checklist |
 | `docs/protocol.md` | MEC0003 wire protocol, evidence, pacing/lock-up rules (mandatory) |
 | `docs/compatibility.md` | in-scope UPSes/brands, how to check a new one |

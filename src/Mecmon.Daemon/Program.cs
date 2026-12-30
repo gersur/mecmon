@@ -1,72 +1,87 @@
-using Mecmon.Api;
-using Mecmon.Core;
-using Mecmon.Storage;
+using System.Runtime.InteropServices;
+using Mecmon.Platform;
 
 namespace Mecmon.Daemon;
 
 public static class Program
 {
-    private static int SpikePort => 18080;
-
     public static async Task<int> Main(string[] args)
     {
-        var dbPath = Path.Combine(
-            Path.GetTempPath(),
-            FormattableString.Invariant($"mecmon-spike-{Environment.ProcessId}.db"));
+        string? configPath = null;
+        var checkConfig = false;
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--config":
+                    if (++i >= args.Length)
+                    {
+                        Console.Error.WriteLine("Missing value for --config");
+                        PrintUsage();
+                        return 1;
+                    }
 
+                    configPath = args[i];
+                    break;
+                case "--check-config":
+                    checkConfig = true;
+                    break;
+                case "--help":
+                case "-h":
+                    PrintUsage();
+                    return 0;
+                default:
+                    Console.Error.WriteLine("Unknown option: {0}", args[i]);
+                    PrintUsage();
+                    return 1;
+            }
+        }
+
+        var paths = PlatformPaths.ForCurrentPlatform();
+        if (checkConfig)
+        {
+            return CheckConfig(configPath ?? paths.ConfigFile);
+        }
+
+        var host = new DaemonHost(paths, configPath);
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, eventArgs) =>
+        {
+            eventArgs.Cancel = true;
+            cts.Cancel();
+        };
+        using var sigterm = OperatingSystem.IsWindows()
+            ? null
+            : PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                cts.Cancel();
+            });
+
+        return await host.RunAsync(cts.Token).ConfigureAwait(false);
+    }
+
+    private static int CheckConfig(string configPath)
+    {
         try
         {
-            await using (var store = await HistoryStore.OpenAsync(dbPath).ConfigureAwait(false))
+            if (File.Exists(configPath))
             {
-                var now = TimeProvider.System.GetUtcNow();
-                var snapshot = new UpsSnapshot(
-                    now,
-                    237.0,
-                    0.0,
-                    237.0,
-                    37,
-                    50.0,
-                    13.4,
-                    29.0,
-                    null,
-                    null,
-                    UpsFlags.None,
-                    UpsStatusTokens.Derive(UpsFlags.None, 237.0, 237.0));
-                await store.InsertBatchAsync(
-                    [snapshot],
-                    [new HistoryEventEntry(now, "startup", null)],
-                    CancellationToken.None).ConfigureAwait(false);
-                var stats = await store.GetStatsAsync(CancellationToken.None).ConfigureAwait(false);
-                Console.WriteLine(FormattableString.Invariant($"sqlite-samples={stats.SampleCount}"));
+                _ = Mecmon.Core.ConfigJson.LoadFile(configPath);
             }
 
-            await using var app = SpikeApi.Build(args, SpikePort);
-            await app.StartAsync().ConfigureAwait(false);
-            try
-            {
-                using var http = new HttpClient
-                {
-                    BaseAddress = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", SpikePort).Uri,
-                };
-                var body = await http.GetStringAsync(new Uri("/health", UriKind.Relative)).ConfigureAwait(false);
-                Console.WriteLine("health={0}", body);
-                return body.Contains("\"ok\"", StringComparison.Ordinal) ? 0 : 1;
-            }
-            finally
-            {
-                await app.StopAsync().ConfigureAwait(false);
-            }
+            Console.WriteLine("config ok");
+            return 0;
         }
-        finally
+        catch (Exception ex) when (ex is Mecmon.Core.ConfigLoadException or Mecmon.Core.ConfigValidationException)
         {
-            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
-            {
-                var file = dbPath + suffix;
-                if (File.Exists(file))
-                {
-                    File.Delete(file);
-                }
-            }
+            Console.Error.WriteLine("Configuration error: {0}", ex.Message);
+            return 1;
         }
+    }
+
+    private static void PrintUsage()
+    {
+        Console.WriteLine("Usage: mecmond [--config path] [--check-config]");
     }
 }

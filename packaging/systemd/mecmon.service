@@ -2,12 +2,16 @@
 Description=mecmon UPS monitoring daemon
 Documentation=https://github.com/gersur/mecmon
 After=local-fs.target
+Wants=local-fs.target
 
 [Service]
-Type=simple
-ExecStart=/usr/lib/mecmon/mecmond
+Type=notify
+ExecStart=/usr/lib/mecmon/mecmond --config /etc/mecmon/mecmon.json
 Restart=on-failure
 RestartSec=5
+StateDirectory=mecmon
+ConfigurationDirectory=mecmon
+TimeoutStopSec=30
 
 [Install]
 WantedBy=multi-user.target
