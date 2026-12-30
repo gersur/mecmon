@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Mecmon.Core/Mecmon.Core.csproj" />
     <Project Path="src/Mecmon.Transport/Mecmon.Transport.csproj" />
+    <Project Path="src/Mecmon.Drivers/Mecmon.Drivers.csproj" />
     <Project Path="src/Mecmon.Drivers.Mec0003/Mecmon.Drivers.Mec0003.csproj" />
     <Project Path="src/Mecmon.Storage/Mecmon.Storage.csproj" />
     <Project Path="src/Mecmon.Platform/Mecmon.Platform.csproj" />

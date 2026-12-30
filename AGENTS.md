@@ -9,14 +9,15 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1 done** — solution scaffold + CI skeleton + NativeAOT spike gate. The spike
-(Kestrel + SQLite in `mecmond`, Avalonia hello in `Ui.Desktop`) publishes clean for
-`linux-x64` (zero IL2xxx/IL3xxx) and runs; Windows builds green.
+**Phase 1–2 done** — solution scaffold + CI skeleton + NativeAOT spike gate, and the
+driver layer + `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command
+table, delay grid, factory/probe, conformance tests). `DriverRegistry.Default` lives in
+`src/Mecmon.Drivers/` (composition root) to avoid a Core↔driver project cycle.
 
-Next: **phase 2** — driver layer (`IUpsDriver` / `DriverRegistry` / canonical model) +
-the `mec0003` driver. The phase-1 code in `Mecmon.Api/SpikeApi.cs`,
-`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs` and the UI hello views is
-scaffold placeholder to replace.
+Next: **phase 3** — transports (Windows HID, Linux usbfs, serial, Fake), pacing decorator,
+device enumeration + probe, sampler. Remaining phase-1 placeholders: `Mecmon.Api/SpikeApi.cs`,
+`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Cli/Agent `Program.cs` and the UI
+hello views.
 
 ## Build & test
 

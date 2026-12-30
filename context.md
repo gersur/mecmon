@@ -6,12 +6,12 @@ file is the index and the "what you need to know before touching code" sheet.
 
 ## 0. TL;DR
 
-- **Phase 1 is done:** solution scaffold (`Mecmon.slnx`, `global.json`,
+- **Phase 1–2 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
   `Directory.Build.props`, `Directory.Packages.props`), all `src/` + `tests/` projects,
-  `packaging/`, `.github/workflows/{ci,release}.yml`, and the NativeAOT spike gate.
-  The Kestrel + SQLite spike (`Mecmon.Daemon` → `mecmond`) and the Avalonia hello
-  (`Mecmon.Ui.Desktop`) publish clean for `linux-x64` (zero IL2xxx/IL3xxx) and run.
-  Next task: **phase 2 — driver layer + the `mec0003` driver** (`docs/PLAN.md` §13).
+  `packaging/`, `.github/workflows/{ci,release}.yml`, the NativeAOT spike gate (verified
+  locally and CI green), and the driver layer + `mec0003` driver with conformance tests.
+  Next task: **phase 3 — transports + pacing decorator + enumeration/probe + sampler**
+  (`docs/PLAN.md` §13).
 - Scope: a rewrite of **UPSmart** (IDBK) for UPSes with the **MEC0003** USB bridge — Windows
   desktop app + headless Linux daemon + multi-host shutdown agent.
 - Target: **.NET 11 (`net11.0`, SDK 11.0.101)**, Avalonia UI, **NativeAOT on Linux**, self-contained
@@ -130,15 +130,22 @@ the UPS has no "cut when load drops" command.
 4. **Wake-up `0x0a`** — claimed by `gcups-rs` (CLI `wakeup`); untested. `I` (`0x0c`) returns a model
    string (`# 2000VA`) on GreenCell vs firmware (`# V3.8`) here.
 
-## 5. Next step — phase 2 (start here in VS Code)
+## 5. Next step — phase 3 (start here in VS Code)
+
+Phase 2 gate passed: canonical model + driver/transport contracts in `Mecmon.Core`,
+`Mecmon.Drivers.Mec0003` (Q1 parser, status bits/tokens, command table, delay grid,
+factory/probe, identity, pacing metadata) and `Mecmon.Drivers` composition root with
+`DriverRegistry.Default`; conformance tests use fake HID transports and real captures.
+Phase 3: implement Windows HID (`hid.dll`) / Linux usbfs transports, `FakeTransport`,
+pacing decorator (≥ 500 ms, single-flight), `IDeviceEnumerator` + probe flow and the sampler.
 
 Phase 1 gate passed locally: Linux/WSL `dotnet build -warnaserror` (0 warnings),
 `dotnet test`, `dotnet format --verify-no-changes`, and `dotnet publish -r linux-x64
 -p:PublishAot=true` for `mecmond` + `Ui.Desktop` all succeed with no IL2xxx/IL3xxx;
 the published `mecmond` runs (SQLite sample + `/health`), the UI launches under Xvfb.
 Linux arm64 cross-publish verified for `mecmond` with
-`-p:ObjCopyName=aarch64-linux-gnu-objcopy`. CI workflows are committed but not yet run
-on GitHub Actions.
+`-p:ObjCopyName=aarch64-linux-gnu-objcopy`. CI workflows are committed and green on
+GitHub Actions.
 
 Commands (SDK 11.0.101 pinned by `global.json`):
 
@@ -156,7 +163,7 @@ shared `bin/obj` churn.
 
 Phase 1 placeholders to replace in later phases: `Mecmon.Api/SpikeApi.cs`,
 `Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Cli/Agent `Program.cs`,
-UI hello views, `UpsFlags` seed, `Mec0003DriverInfo.DriverId`, the systemd/udev drafts.
+UI hello views, the systemd/udev drafts.
 Packages pinned in `Directory.Packages.props`: Avalonia 12.2.2, Microsoft.Data.Sqlite
 11.0.1, SQLitePCLRaw.bundle_e_sqlite3 3.0.5, xunit 2.9.3. Known traps handled: minimal
 API needs `<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>`

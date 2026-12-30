@@ -30,7 +30,8 @@ mecmon/
 ├─ Directory.Build.props            net11.0, Nullable, AotCompat defaults, analyzers
 ├─ Directory.Packages.props         central package versions
 ├─ src/
-│  ├─ Mecmon.Core/           canonical model, driver contracts + registry, sampler, policy, config, events
+│  ├─ Mecmon.Core/           canonical model, driver/transport contracts, sampler, policy, config, events
+│  ├─ Mecmon.Drivers/        composition root: DriverRegistry.Default (one line per driver)
 │  ├─ Mecmon.Transport/      device enumeration + transports: Windows HID, Linux usbfs, serial, Fake
 │  ├─ Mecmon.Drivers.Mec0003/  the MEC0003 driver — Q1 parser, command table, delay grid, pacing
 │  ├─ Mecmon.Storage/        SQLite schema, writer, retention, forecast

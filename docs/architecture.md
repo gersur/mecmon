@@ -94,6 +94,10 @@ public sealed class DriverRegistry              // explicit list — AOT-safe, n
 }
 ```
 
+The registry type lives in the `src/Mecmon.Drivers/` composition project (namespace
+`Mecmon.Core`): it references `Mecmon.Core` and every `Mecmon.Drivers.<Name>` project, so driver
+projects only reference `Mecmon.Core` and there is no project cycle.
+
 `UpsCommand` is a closed enum with optional parameters: `BatteryTestQuick`, `BatteryTestTimed`
 (+ minutes), `BatteryTestDeep`, `CancelTest`, `ToggleBeeper`, `OutputOff` (+ delay option),
 `CancelOutputOff`. NUT names (`test.battery.start.quick`, `beeper.toggle`, `shutdown.stayoff` …)
@@ -155,7 +159,8 @@ public interface ISerialTransport : IUpsTransport    // future (RS232 Q1 / Megat
    new — e.g. an SNMP transport).
 2. Implement `IUpsDriverFactory` + `IUpsDriver`: `Matches`, `ProbeAsync`, `ReadStatusAsync`,
    `ExecuteAsync`, `Capabilities`, `Pacing`.
-3. Add one line to `DriverRegistry.Default`.
+3. Add one line to `DriverRegistry.Default` (plus the project reference in
+   `src/Mecmon.Drivers/Mecmon.Drivers.csproj`).
 4. Add `tests/DriverConformance` cases (same suite for every driver: snapshot shape, commands vs
    capabilities, pacing, cancellation, stale handling, never-NaN).
 5. Add a `docs/compatibility.md` row and a `docs/protocols/<name>.md`.
