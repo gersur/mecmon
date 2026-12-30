@@ -152,6 +152,26 @@ public sealed class ConfigTests
     }
 
     [Fact]
+    public void Log_forwarding_validation_reports_errors()
+    {
+        var exception = Assert.Throws<ConfigValidationException>(() => new MecmonConfig
+        {
+            Log = new LogConfig
+            {
+                Syslog = new SyslogConfig { Enabled = true, Host = "", Port = 0 },
+                WindowsEventLog = new WindowsEventLogConfig { Enabled = true, Source = "" },
+                OpenTelemetry = new OpenTelemetryConfig { Enabled = true, Endpoint = "ftp://example.com/logs" },
+            },
+        }.Validate());
+
+        var errors = string.Join("; ", exception.Errors);
+        Assert.Contains("log.syslog.host", errors, StringComparison.Ordinal);
+        Assert.Contains("log.syslog.port", errors, StringComparison.Ordinal);
+        Assert.Contains("log.windowsEventLog.source", errors, StringComparison.Ordinal);
+        Assert.Contains("log.openTelemetry.endpoint", errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Non_loopback_api_with_token_is_valid()
     {
         var config = new MecmonConfig

@@ -2,7 +2,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Mecmon.Ui.Desktop.App"
              RequestedThemeVariant="Default">
+  <Application.Resources>
+    <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI</FontFamily>
+    <FontFamily x:Key="TextControlThemeFontFamily">Segoe UI</FontFamily>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe UI" />
+    </Style>
+    <Style Selector="SelectableTextBlock">
+      <Setter Property="FontFamily" Value="Segoe UI" />
+    </Style>
   </Application.Styles>
 </Application>

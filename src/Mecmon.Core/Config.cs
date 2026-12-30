@@ -101,9 +101,49 @@ public sealed record AgentConfig
     public string Listen { get; init; } = "0.0.0.0:9443";
 }
 
+public enum SyslogProtocol
+{
+    [JsonStringEnumMemberName("udp")]
+    Udp,
+
+    [JsonStringEnumMemberName("tcp")]
+    Tcp,
+}
+
+public sealed record SyslogConfig
+{
+    public bool Enabled { get; init; }
+
+    public string Host { get; init; } = "127.0.0.1";
+
+    public int Port { get; init; } = 514;
+
+    public SyslogProtocol Protocol { get; init; } = SyslogProtocol.Udp;
+}
+
+public sealed record WindowsEventLogConfig
+{
+    public bool Enabled { get; init; }
+
+    public string Source { get; init; } = "mecmon";
+}
+
+public sealed record OpenTelemetryConfig
+{
+    public bool Enabled { get; init; }
+
+    public string Endpoint { get; init; } = "http://127.0.0.1:4318/v1/logs";
+}
+
 public sealed record LogConfig
 {
     public LogLevel Level { get; init; } = LogLevel.Info;
+
+    public SyslogConfig? Syslog { get; init; }
+
+    public WindowsEventLogConfig? WindowsEventLog { get; init; }
+
+    public OpenTelemetryConfig? OpenTelemetry { get; init; }
 }
 
 public sealed record MecmonConfig
@@ -131,11 +171,7 @@ public sealed record MecmonConfig
         ValidateApi(Api, errors);
         ValidateNotify(Notify, errors);
         ValidateAgent(Agent, errors);
-
-        if (!Enum.IsDefined(Log.Level))
-        {
-            errors.Add("log.level must be debug, info, warning or error.");
-        }
+        ValidateLog(Log, errors);
 
         if (errors.Count > 0)
         {
@@ -231,6 +267,47 @@ public sealed record MecmonConfig
         if (api.UnixSocket is not null && string.IsNullOrWhiteSpace(api.UnixSocket))
         {
             errors.Add("api.unixSocket must not be blank.");
+        }
+    }
+
+    private static void ValidateLog(LogConfig log, List<string> errors)
+    {
+        if (!Enum.IsDefined(log.Level))
+        {
+            errors.Add("log.level must be debug, info, warning or error.");
+        }
+
+        if (log.Syslog is { Enabled: true } syslog)
+        {
+            if (string.IsNullOrWhiteSpace(syslog.Host))
+            {
+                errors.Add("log.syslog.host is required when log.syslog is enabled.");
+            }
+
+            if (syslog.Port is < 1 or > 65535)
+            {
+                errors.Add("log.syslog.port must be between 1 and 65535.");
+            }
+
+            if (!Enum.IsDefined(syslog.Protocol))
+            {
+                errors.Add("log.syslog.protocol must be udp or tcp.");
+            }
+        }
+
+        if (log.WindowsEventLog is { Enabled: true } eventLog && string.IsNullOrWhiteSpace(eventLog.Source))
+        {
+            errors.Add("log.windowsEventLog.source is required when log.windowsEventLog is enabled.");
+        }
+
+        if (log.OpenTelemetry is { Enabled: true } openTelemetry)
+        {
+            if (string.IsNullOrWhiteSpace(openTelemetry.Endpoint) ||
+                !Uri.TryCreate(openTelemetry.Endpoint, UriKind.Absolute, out var endpoint) ||
+                (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
+            {
+                errors.Add("log.openTelemetry.endpoint must be an absolute http or https URL.");
+            }
         }
     }
 

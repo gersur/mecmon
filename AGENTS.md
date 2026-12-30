@@ -9,7 +9,7 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–8 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+**Phase 1–9 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
 `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
 factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
 decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
@@ -33,26 +33,38 @@ config get/set, command, shutdown, events (`docs/api.md`). Notifications (`Mecmo
 queued/filtered `NotificationService`, MailKit SMTP (`SmtpEmailSender`), webhook JSON
 (`WebhookNotificationSender`), message formatter, `IUserNotifier` seam, Windows Win32
 `Shell_NotifyIcon` tray balloon (`WindowsBalloonNotifier`), daemon event dispatch +
-config hot reload, `POST /api/v1/notify/test` and `mecmonctl notify test`.
+config hot reload, `POST /api/v1/notify/test` and `mecmonctl notify test`. UI
+(`Mecmon.Ui`: shared `MainView`/`MainViewModel`, `IUpsClient`, `HttpUpsClient`, custom
+`HistoryChart`; `Mecmon.Ui.Desktop`: Windows in-process `DaemonHost` + `TrayIcon` states
+and menus + HKCU Run autostart + Windows balloon, Linux Unix-socket client + `notify-send`;
+`Mecmon.Ui.Browser`: Wasm head with `JSImport` origin/token and same-origin API; daemon
+serves `wwwroot` via `MECMON_WWWROOT`/beside binary/`/usr/share/mecmon/wwwroot`).
+UI has enterprise Log table (server-side paging/filter/sort/time range/UTC, audit events,
+CSV/JSON/XLSX export, details/copy/multi-select, session presets), collapsible Store-style
+sidebar, Segoe UI on desktop and embedded Selawik (OFL) in browser.WASM. `Mecmon.Logging`:
+queued syslog (RFC 5424 UDP/TCP), Windows Event Log (`ReportEventW`) and OpenTelemetry
+OTLP/HTTP JSON forwarding with config hot reload.
 
-Next: **phase 9** — Avalonia UI (shared views + desktop head + browser head). Remaining
-phase-1 placeholders: Agent `Program.cs` and the UI hello views.
+Next: **phase 10** — agent pairing. Remaining phase-1 placeholder: Agent `Program.cs`.
+Phases remaining: 10 agent pairing · 11 release artifacts · 12 docs/README polish.
 
 ## Build & test
 
 | Command | Notes |
 |---|---|
 | `dotnet build Mecmon.slnx -warnaserror` | any OS; warnings (incl. IL2xxx/IL3xxx) are errors |
-| `dotnet test Mecmon.slnx` | xunit suites (7 test projects) |
+| `dotnet test Mecmon.slnx` | xunit suites (9 test projects) |
 | `dotnet test Mecmon.slnx --collect:"XPlat Code Coverage"` | coverage via coverlet.collector |
 | `dotnet format Mecmon.slnx --verify-no-changes` | CI gate (whitespace, style analyzers, analyzers) |
 | `dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true` | needs `clang` + `zlib1g-dev` on Linux (`libicu76` at runtime); for `linux-arm64` add `-p:ObjCopyName=aarch64-linux-gnu-objcopy` and `gcc-aarch64-linux-gnu` |
 | `dotnet publish src/ui/Mecmon.Ui.Desktop -c Release -r win-x64 --self-contained true` | Windows desktop (JIT, self-contained) |
+| `dotnet publish src/ui/Mecmon.Ui.Browser -c Release -o artifacts/browser` | browser Wasm bundle in `artifacts/browser/wwwroot`; needs `dotnet workload install wasm-tools` |
 
 WSL Debian on this PC is ready for the Linux gate: SDK 11.0.101 in
 `/home/builduser/.dotnet`, `clang`, `gcc-aarch64-linux-gnu`, `libicu76`, `xvfb`.
-`Mecmon.Ui.Browser` is scaffolded; a real Wasm bundle needs the `wasm-tools` workload
-(unverified — phase 9).
+`Mecmon.Ui.Browser` uses `Sdk="Microsoft.NET.Sdk.WebAssembly"` and the installed
+`wasm-tools` workload; publish output has `wwwroot/` (index, `main.js`, `mecmon.js`,
+`_framework/`). Static hosting can be exercised with `MECMON_WWWROOT=<.../wwwroot>`.
 
 Toolchain: .NET 11 SDK 11.0.101 (`net11.0`), Avalonia 12.2.2, MailKit 5.2.1, xunit 2.9.3.
 

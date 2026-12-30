@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using Mecmon.Api;
 using Mecmon.Core;
+using Mecmon.Logging;
 using Mecmon.Notify;
 using Mecmon.Platform;
 using Mecmon.Storage;
@@ -20,6 +21,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     private readonly ISystemPower _systemPower;
     private readonly ISystemdNotifier _systemdNotifier;
     private readonly IUserNotifier? _externalUserNotifier;
+    private readonly string? _webRoot;
     private readonly SemaphoreSlim _configGate = new(1, 1);
     private readonly SemaphoreSlim _apiGate = new(1, 1);
     private readonly ApiEventHub _eventHub = new();
@@ -36,6 +38,9 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     private NotificationService? _notifications;
     private CancellationTokenSource? _notificationCts;
     private Task? _notificationTask;
+    private LogForwardingService? _logForwarding;
+    private CancellationTokenSource? _logForwardingCts;
+    private Task? _logForwardingTask;
     private ApiHost? _apiHost;
     private DeviceSession? _activeSession;
     private SamplerState _samplerState = new(null, false, null);
@@ -51,7 +56,8 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         TextWriter? logWriter = null,
         ISystemPower? systemPower = null,
         ISystemdNotifier? systemdNotifier = null,
-        IUserNotifier? userNotifier = null)
+        IUserNotifier? userNotifier = null,
+        string? webRoot = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         _paths = paths;
@@ -61,6 +67,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         _systemPower = systemPower ?? new PlatformSystemPower();
         _systemdNotifier = systemdNotifier ?? new SystemdNotifier();
         _externalUserNotifier = userNotifier;
+        _webRoot = webRoot;
         _policyStatus = new PolicyStatusSnapshot(
             PolicyState.OnMains,
             _timeProvider.GetUtcNow(),
@@ -96,6 +103,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             _store = store;
             StartWriter();
             StartNotifications();
+            StartLogForwarding();
 
             var ready = false;
             try
@@ -111,6 +119,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
                 _stopping = true;
                 await StopApiAsync(CancellationToken.None).ConfigureAwait(false);
                 await StopNotificationsAsync().ConfigureAwait(false);
+                await StopLogForwardingAsync().ConfigureAwait(false);
                 await StopWriterAsync().ConfigureAwait(false);
                 _store = null;
                 if (ready)
@@ -196,6 +205,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     {
         ArgumentNullException.ThrowIfNull(config);
         config.Validate();
+        var previousConfig = CurrentConfig;
         var text = ConfigJson.Serialize(config);
         var directory = Path.GetDirectoryName(_configPath);
         if (!string.IsNullOrEmpty(directory))
@@ -259,6 +269,11 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             _configGate.Release();
         }
 
+        if (!string.Equals(ConfigJson.Serialize(previousConfig), text, StringComparison.Ordinal))
+        {
+            RecordAuditEvent("config_changed", "configuration updated");
+        }
+
         return config;
     }
 
@@ -272,6 +287,48 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         var samples = await store.QuerySamplesAsync(fromTime, toTime, ct).ConfigureAwait(false);
         var aggregated = HistoryAggregation.Aggregate(samples, stepInterval);
         return new ApiHistoryResponse(fromTime, toTime, stepInterval?.TotalSeconds, aggregated);
+    }
+
+    public async Task<ApiHistoryEventsResponse> QueryEventsAsync(
+        DateTimeOffset fromTime,
+        DateTimeOffset toTime,
+        string? search,
+        string? severity,
+        string? moduleFilter,
+        string sortBy,
+        bool descending,
+        int offset,
+        int limit,
+        CancellationToken ct)
+    {
+        var store = _store ?? throw new InvalidOperationException("The history store is not open.");
+        var page = await store.QueryEventsPageAsync(
+            new HistoryEventQuery(
+                fromTime,
+                toTime,
+                search,
+                severity,
+                moduleFilter,
+                sortBy,
+                descending,
+                offset,
+                limit),
+            ct).ConfigureAwait(false);
+        var mapped = new ApiHistoryEvent[page.Events.Count];
+        for (var i = 0; i < page.Events.Count; i++)
+        {
+            var item = page.Events[i];
+            mapped[i] = new ApiHistoryEvent(item.Id, item.Timestamp, item.Kind, item.Detail);
+        }
+
+        return new ApiHistoryEventsResponse(
+            fromTime,
+            toTime,
+            page.TotalCount,
+            offset,
+            limit,
+            offset + mapped.Length < page.TotalCount,
+            mapped);
     }
 
     public async Task<ApiHistoryStatsResponse> GetHistoryStatsAsync(CancellationToken ct)
@@ -310,21 +367,30 @@ public sealed class DaemonHost : IApiBackend, IDisposable
 
         if (session is null)
         {
+            RecordAuditEvent("command_executed", FormattableString.Invariant($"{command.Id}: unavailable"));
             return new ApiCommandResponse(command.Id, "unavailable", "No UPS device is connected.");
         }
 
+        ApiCommandResponse response;
         if (command.ShutdownOsAndUps)
         {
-            return await ExecuteManualShutdownAsync(session, ct).ConfigureAwait(false);
+            response = await ExecuteManualShutdownAsync(session, ct).ConfigureAwait(false);
         }
-
-        if (command.Command is not { } upsCommand)
+        else if (command.Command is not { } upsCommand)
         {
-            return new ApiCommandResponse(command.Id, "failed", "Command has no UPS operation.");
+            response = new ApiCommandResponse(command.Id, "failed", "Command has no UPS operation.");
+        }
+        else
+        {
+            var result = await ExecuteDriverCommandAsync(session.Driver, upsCommand, ct).ConfigureAwait(false);
+            response = ToApiCommandResponse(command.Id, result);
         }
 
-        var result = await ExecuteDriverCommandAsync(session.Driver, upsCommand, ct).ConfigureAwait(false);
-        return ToApiCommandResponse(command.Id, result);
+        var detail = string.IsNullOrWhiteSpace(response.Reason)
+            ? FormattableString.Invariant($"{response.Id}: {response.Status}")
+            : FormattableString.Invariant($"{response.Id}: {response.Status} ({response.Reason})");
+        RecordAuditEvent("command_executed", detail);
+        return response;
     }
 
     public async Task<ApiTestNotificationResponse> SendTestNotificationAsync(string? channel, CancellationToken ct)
@@ -345,6 +411,28 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     public IApiEventSubscription SubscribeEvents()
     {
         return _eventHub.Subscribe();
+    }
+
+    public Task RecordApiAuditAsync(string kind, string detail, CancellationToken ct = default)
+    {
+        RecordAuditEvent(kind, detail);
+        return Task.CompletedTask;
+    }
+
+    private void RecordAuditEvent(string kind, string? detail)
+    {
+        var now = _timeProvider.GetUtcNow();
+        EnqueueEvent(kind, detail, now);
+        _eventHub.Publish(new ApiEvent(now, kind, detail, null));
+        _logger.Info(FormattableString.Invariant($"audit {kind}: {detail}"));
+        var label = LogEventCatalog.Label(kind);
+        var message = string.IsNullOrWhiteSpace(detail) ? label : FormattableString.Invariant($"{label}: {detail}");
+        _logForwarding?.Enqueue(new LogEntry(
+            now,
+            kind,
+            LogEventCatalog.Severity(kind),
+            LogEventCatalog.Module(kind),
+            message));
     }
 
     public void Dispose()
@@ -607,9 +695,18 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     {
         var detail = FormatEventDetail(policyEvent);
         LogPolicyEvent(policyEvent, detail);
-        EnqueueEvent(policyEvent.Kind.WireName(), detail, policyEvent.Timestamp);
+        var kind = policyEvent.Kind.WireName();
+        EnqueueEvent(kind, detail, policyEvent.Timestamp);
         _eventHub.Publish(ApiMapping.ToEvent(policyEvent));
         _notifications?.Enqueue(policyEvent, snapshot);
+        var label = LogEventCatalog.Label(kind);
+        var message = string.IsNullOrWhiteSpace(detail) ? label : FormattableString.Invariant($"{label}: {detail}");
+        _logForwarding?.Enqueue(new LogEntry(
+            policyEvent.Timestamp,
+            kind,
+            LogEventCatalog.Severity(kind),
+            LogEventCatalog.Module(kind),
+            message));
     }
 
     private async Task<ApiCommandResponse> ExecuteManualShutdownAsync(
@@ -840,6 +937,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             var previous = CurrentConfig;
             Volatile.Write(ref _config, next);
             await ApplyConfigChangeAsync(previous, next).ConfigureAwait(false);
+            RecordAuditEvent("config_changed", "configuration reloaded from file");
             return DeviceChanged(previous, next);
         }
         finally
@@ -866,6 +964,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         }
 
         _notifications?.Configure(next.Notify);
+        _logForwarding?.Configure(next.Log);
 
         if (previous.Api != next.Api)
         {
@@ -916,7 +1015,38 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         }
 
         var token = string.IsNullOrWhiteSpace(config.Api.Token) ? null : config.Api.Token;
-        return new ApiServerOptions(httpEndpoint, unixSocket, token);
+        return new ApiServerOptions(httpEndpoint, unixSocket, token, ResolveStaticWebRoot());
+    }
+
+    private string? ResolveStaticWebRoot()
+    {
+        if (!string.IsNullOrWhiteSpace(_webRoot))
+        {
+            return _webRoot;
+        }
+
+        var configured = Environment.GetEnvironmentVariable("MECMON_WWWROOT");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured;
+        }
+
+        var beside = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        if (Directory.Exists(beside))
+        {
+            return beside;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            const string distroPath = "/usr/share/mecmon/wwwroot";
+            if (Directory.Exists(distroPath))
+            {
+                return distroPath;
+            }
+        }
+
+        return null;
     }
 
     private async Task StartApiAsync(MecmonConfig config, CancellationToken ct)
@@ -1123,6 +1253,45 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         }
 
         cts?.Dispose();
+    }
+
+    private void StartLogForwarding()
+    {
+        var service = new LogForwardingService(
+            CurrentConfig.Log,
+            message => _logger.Info(message),
+            message => _logger.Warning(message));
+        var cts = new CancellationTokenSource();
+        _logForwarding = service;
+        _logForwardingCts = cts;
+        _logForwardingTask = service.RunAsync(cts.Token);
+    }
+
+    private async Task StopLogForwardingAsync()
+    {
+        var cts = _logForwardingCts;
+        var task = _logForwardingTask;
+        _logForwardingCts = null;
+        _logForwardingTask = null;
+        _logForwarding = null;
+        if (cts is null)
+        {
+            return;
+        }
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        if (task is not null)
+        {
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        cts.Dispose();
     }
 
     private async Task ReplaceWriterAsync()

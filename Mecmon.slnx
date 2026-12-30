@@ -3,6 +3,7 @@
     <Project Path="src/Mecmon.Core/Mecmon.Core.csproj" />
     <Project Path="src/Mecmon.Transport/Mecmon.Transport.csproj" />
     <Project Path="src/Mecmon.Drivers/Mecmon.Drivers.csproj" />
+    <Project Path="src/Mecmon.Logging/Mecmon.Logging.csproj" />
     <Project Path="src/Mecmon.Drivers.Mec0003/Mecmon.Drivers.Mec0003.csproj" />
     <Project Path="src/Mecmon.Storage/Mecmon.Storage.csproj" />
     <Project Path="src/Mecmon.Platform/Mecmon.Platform.csproj" />
@@ -22,8 +23,10 @@
     <Project Path="tests/Mecmon.Core.Tests/Mecmon.Core.Tests.csproj" />
     <Project Path="tests/Mecmon.Daemon.Tests/Mecmon.Daemon.Tests.csproj" />
     <Project Path="tests/Mecmon.Driver.Tests/Mecmon.Driver.Tests.csproj" />
+    <Project Path="tests/Mecmon.Logging.Tests/Mecmon.Logging.Tests.csproj" />
     <Project Path="tests/Mecmon.Notify.Tests/Mecmon.Notify.Tests.csproj" />
     <Project Path="tests/Mecmon.Storage.Tests/Mecmon.Storage.Tests.csproj" />
     <Project Path="tests/Mecmon.Transport.Tests/Mecmon.Transport.Tests.csproj" />
+    <Project Path="tests/Mecmon.Ui.Tests/Mecmon.Ui.Tests.csproj" />
   </Folder>
 </Solution>

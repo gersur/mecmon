@@ -7,5 +7,12 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Mecmon.Ui/Mecmon.Ui.csproj" />
+    <ProjectReference Include="../../Mecmon.Core/Mecmon.Core.csproj" />
+    <ProjectReference Include="../../Mecmon.Platform/Mecmon.Platform.csproj" />
+    <ProjectReference Include="../../Mecmon.Api/Mecmon.Api.csproj" />
+    <ProjectReference Include="../../Mecmon.Daemon/Mecmon.Daemon.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/*.ico" />
   </ItemGroup>
 </Project>

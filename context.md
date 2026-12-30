@@ -8,7 +8,7 @@ bridge (`0001:0000`, firmware `V3.8`).
 
 ## State
 
-**Phases 1–8 done; next is phase 9 — Avalonia UI (`docs/config.md` / `docs/api.md` cover notifications).**
+**Phases 1–9 done; next is phase 10 — agent pairing (`docs/config.md` / `docs/api.md` cover notifications/API/UI).**
 
 - Scaffold/CI/AOT gate, driver layer + `mec0003` driver, transports (Windows HID, Linux
   usbfs, Fake), pacing/discovery/sampler, `mecmonctl device probe` (Windows live read
@@ -23,18 +23,35 @@ bridge (`0001:0000`, firmware `V3.8`).
   formatter, `LoggingUserNotifier`), `IUserNotifier` seam in Core, `WindowsBalloonNotifier`
   (`Shell_NotifyIcon` Win32 tray balloon), daemon notification lifecycle/hot reload/event
   dispatch, `POST /api/v1/notify/test`, `mecmonctl notify test`, `notify.*` validation.
+- Phase 9: shared Avalonia UI (`MainView`/`MainViewModel`, `IUpsClient`/`HttpUpsClient`,
+  custom `HistoryChart`, power-flow infographic, status LEDs, Store-style collapsible
+  sidebar, enterprise Log table with server-side paging/filter/sort/time-range/UTC, audit
+  events, CSV/JSON/XLSX export, details/copy/multi-select, session presets; SMTP modal,
+  forwarding settings), desktop head (Windows in-process `DaemonHost`, tray `TrayIcon`
+  color/menu/HKCU Run autostart, Windows balloon; Linux Unix-socket client + `notify-send`),
+  browser Wasm head (`Sdk="Microsoft.NET.Sdk.WebAssembly"`, `JSImport` origin/token,
+  same-origin API, embedded Selawik font), daemon static `wwwroot` hosting/fallback with
+  `MECMON_WWWROOT`/beside binary/`/usr/share/mecmon/wwwroot`. `Mecmon.Logging`: syslog,
+  Windows Event Log, OpenTelemetry forwarding; `LogEventCatalog` audit kinds.
 - Recent modules: `ShutdownPolicy`/`ShutdownPolicyOptions`/`PolicyEvent`,
   `HistoryStore`/`HistoryWriter`/`HistoryForecast`/`HistoryOptions` (`docs/retention.md`),
   `DaemonHost`, `MecmonConfig` + `ConfigJson` + `MecmonLogger` (`docs/config.md`),
   `PlatformPaths`/`PlatformSystemPower`/`SystemdNotifier`, fake MEC0003 transport,
   `ApiModels`/`ApiServer`/`IApiBackend`, `CliApi`, `NotificationContent`/`NotificationService`,
-  `SmtpEmailSender`, `WebhookNotificationSender`.
-- Remaining placeholders: Agent `Program.cs`, UI hello views; phase 9+.
-- Phases remaining: 9 Avalonia UI (desktop + browser) · 10 agent pairing ·
-  11 release artifacts · 12 docs/README polish.
+  `SmtpEmailSender`, `WebhookNotificationSender`, `HttpUpsClient`/`UiModels`/`MainViewModel`,
+  `InProcessUpsClient`, `WindowsAutostart`, `LinuxNotifySendNotifier`, `LogForwardingService`,
+  `SyslogForwarder`, `WindowsEventLogForwarder`, `OpenTelemetryForwarder`, `LogEventCatalog`.
+- Remaining placeholder: Agent `Program.cs`; phase 10+.
+- Phases remaining: 10 agent pairing · 11 release artifacts · 12 docs/README polish.
 
 ### Gates passed locally
 
+- **9:** UI tests (15), Logging tests (4), static hosting + paged/audited events API tests,
+  Windows desktop in-process smoke (`127.0.0.1` API responds), Windows win-x64
+  self-contained publish, Linux x64 desktop NativeAOT publish, browser Wasm publish
+  (`wasm-tools` installed), daemon serving `wwwroot` files + `/api/v1/status`, and headless
+  Chrome CDP load showing live fake UPS data/history/settings. All 266 tests pass;
+  build/format clean.
 - **8:** Notify tests (8, local SMTP/HTTP sink servers), API/CLI/daemon notification tests,
   Windows `mecmonctl notify test --channel desktop` + dry-run shutdown event with
   `Shell_NotifyIcon` balloon success, Linux x64 NativeAOT publish of `mecmond`/`mecmonctl`
@@ -75,8 +92,9 @@ bridge (`0001:0000`, firmware `V3.8`).
 ## Must-know facts
 
 - **Runtime:** .NET 11 (`net11.0`, SDK `11.0.101`), Avalonia 12.2.2, NativeAOT on Linux
-  (`linux-x64`, `linux-arm64`), self-contained JIT on Windows, Wasm browser head (phase 9).
-  AOT-safe everywhere: no reflection, source-generated JSON, `LibraryImport` P/Invoke.
+  (`linux-x64`, `linux-arm64`), self-contained JIT on Windows, Wasm browser head
+  (`wasm-tools` installed; `Microsoft.NET.Sdk.WebAssembly`). AOT-safe everywhere: no
+  reflection, source-generated JSON, `LibraryImport` P/Invoke.
 - **Protocol:** Q1 over USB string descriptors; wire `wLength = 0x66`, Windows
   `BufferLength = 100`; ≥500 ms between requests, single-flight, one talker; never probe
   unknown indices; all-zero/bad Q1 discarded; self-test sets `utility_fail` + `self_test`
@@ -109,7 +127,9 @@ dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true   # 
 - CI: `.github/workflows/{ci,release}.yml`; `ci` build/test/format on Ubuntu+Windows,
   Linux AOT x64/arm64 publish, binary smoke run (`mecmond --check-config`,
   `mecmonctl history forecast`, `mecmon-agent`), Windows desktop publish.
-- `Mecmon.Ui.Browser` needs the `wasm-tools` workload for a real Wasm bundle (verify phase 9).
+- `Mecmon.Ui.Browser` needs the `wasm-tools` workload (installed on this PC); browser
+  static root is `MECMON_WWWROOT`, `wwwroot` beside `mecmond`, or `/usr/share/mecmon/wwwroot`.
+  Browser token is passed as `?token=<api.token>`; static assets are public.
 - CI actions emit Node.js 20 deprecation warnings (non-failing).
 
 ## Guardrails
@@ -126,5 +146,7 @@ dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true   # 
 2026-12-27/28 RE sessions and live `S03` shutdown test; docs written. 2026-12-28 docs
 review, compatibility, README, licence. 2026-12-29 repo renamed `mecmon`, first push.
 2026-12-30 phases 2–6 built, tested and pushed; CI smoke fix for CLI; phase 7 API/CLI built,
-tested and pushed (`02051b3`); phase 8 notifications built and verified locally (244 tests,
-local SMTP/webhook sinks, Windows tray balloon API smoke, Linux AOT).
+tested and pushed (`02051b3`); phase 8 notifications built/pushed (244 tests, local
+SMTP/webhook sinks, Windows tray balloon API smoke, Linux AOT); phase 9 UI built and
+verified locally (254 tests, Windows desktop in-process smoke + publish, Linux AOT desktop,
+browser Wasm publish + headless Chrome live data, daemon static hosting).

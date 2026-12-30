@@ -9,7 +9,9 @@ using Mecmon.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 
 namespace Mecmon.Api;
@@ -54,6 +56,10 @@ public static class ApiServer
                 var authorization = context.Request.Headers.Authorization.ToString();
                 if (!IsAuthorized(authorization, token))
                 {
+                    await backend.RecordApiAuditAsync(
+                        "api_auth_failed",
+                        FormattableString.Invariant($"{context.Request.Method} {context.Request.Path}"),
+                        context.RequestAborted).ConfigureAwait(false);
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     context.Response.ContentType = "application/json";
                     context.Response.Headers["WWW-Authenticate"] = "Bearer";
@@ -64,10 +70,45 @@ public static class ApiServer
                         context.RequestAborted).ConfigureAwait(false);
                     return;
                 }
+
+                if (!HttpMethods.IsGet(context.Request.Method))
+                {
+                    await backend.RecordApiAuditAsync(
+                        context.Request.Path.StartsWithSegments("/api/v1/agents") ? "agent_pairing" : "api_token_used",
+                        FormattableString.Invariant($"{context.Request.Method} {context.Request.Path}"),
+                        context.RequestAborted).ConfigureAwait(false);
+                }
+            }
+            else if (token is null &&
+                     context.Request.Path.StartsWithSegments("/api/v1/agents") &&
+                     !HttpMethods.IsGet(context.Request.Method))
+            {
+                await backend.RecordApiAuditAsync(
+                    "agent_pairing",
+                    FormattableString.Invariant($"{context.Request.Method} {context.Request.Path}"),
+                    context.RequestAborted).ConfigureAwait(false);
             }
 
             await next(context).ConfigureAwait(false);
         });
+
+        PhysicalFileProvider? staticProvider = null;
+        if (!string.IsNullOrWhiteSpace(options.StaticWebRoot))
+        {
+            var staticRoot = Path.GetFullPath(options.StaticWebRoot);
+            if (Directory.Exists(staticRoot) && File.Exists(Path.Combine(staticRoot, "index.html")))
+            {
+                staticProvider = new PhysicalFileProvider(staticRoot);
+                var contentTypeProvider = new FileExtensionContentTypeProvider();
+                contentTypeProvider.Mappings[".dat"] = "application/octet-stream";
+                app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = staticProvider });
+                app.UseStaticFiles(new StaticFileOptions
+                {
+                    FileProvider = staticProvider,
+                    ContentTypeProvider = contentTypeProvider,
+                });
+            }
+        }
 
         app.MapGet("/health", static () =>
             Results.Json(new HealthResponse("ok"), ApiJsonContext.Default.HealthResponse));
@@ -93,6 +134,11 @@ public static class ApiServer
             HttpContext context,
             IApiBackend api,
             CancellationToken ct) => GetHistoryAsync(context, api, ct));
+
+        app.MapGet("/api/v1/history/events", static (
+            HttpContext context,
+            IApiBackend api,
+            CancellationToken ct) => GetHistoryEventsAsync(context, api, ct));
 
         app.MapGet("/api/v1/history/stats", static async (IApiBackend api, CancellationToken ct) =>
             Results.Json(
@@ -134,6 +180,30 @@ public static class ApiServer
                     $"Agent '{id}' cannot be removed: pairing is not available in this version.")),
                 ApiJsonContext.Default.ApiErrorResponse,
                 statusCode: StatusCodes.Status501NotImplemented));
+
+        if (staticProvider is not null)
+        {
+            var provider = staticProvider;
+            app.MapFallback(async context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api") ||
+                    context.Request.Path.StartsWithSegments("/health"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+
+                var index = provider.GetFileInfo("index.html");
+                if (!index.Exists)
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+
+                context.Response.ContentType = "text/html; charset=utf-8";
+                await context.Response.SendFileAsync(index, context.RequestAborted).ConfigureAwait(false);
+            });
+        }
 
         return app;
     }
@@ -248,6 +318,134 @@ public static class ApiServer
 
         var response = await api.QueryHistoryAsync(from, to, step, ct).ConfigureAwait(false);
         return Results.Json(response, ApiJsonContext.Default.ApiHistoryResponse);
+    }
+
+    private static async Task<IResult> GetHistoryEventsAsync(
+        HttpContext context,
+        IApiBackend api,
+        CancellationToken ct)
+    {
+        var query = context.Request.Query;
+        var now = DateTimeOffset.UtcNow;
+
+        var to = now;
+        if (query.TryGetValue("to", out var toValue) && !string.IsNullOrWhiteSpace(toValue))
+        {
+            if (!TryParseTime(toValue.ToString(), out to))
+            {
+                return Error(StatusCodes.Status400BadRequest, "Invalid 'to' timestamp.");
+            }
+        }
+
+        var from = to - TimeSpan.FromHours(24);
+        if (query.TryGetValue("from", out var fromValue) && !string.IsNullOrWhiteSpace(fromValue))
+        {
+            if (!TryParseTime(fromValue.ToString(), out from))
+            {
+                return Error(StatusCodes.Status400BadRequest, "Invalid 'from' timestamp.");
+            }
+        }
+
+        if (from > to)
+        {
+            return Error(StatusCodes.Status400BadRequest, "'from' must not be after 'to'.");
+        }
+
+        var limit = 100;
+        if (query.TryGetValue("limit", out var limitValue) && !string.IsNullOrWhiteSpace(limitValue))
+        {
+            if (!int.TryParse(limitValue.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out limit) ||
+                limit is < 1 or > 1000)
+            {
+                return Error(StatusCodes.Status400BadRequest, "Invalid 'limit': use 1-1000.");
+            }
+        }
+
+        var offset = 0;
+        if (query.TryGetValue("offset", out var offsetValue) && !string.IsNullOrWhiteSpace(offsetValue))
+        {
+            if (!int.TryParse(offsetValue.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out offset) ||
+                offset < 0)
+            {
+                return Error(StatusCodes.Status400BadRequest, "Invalid 'offset': use a non-negative integer.");
+            }
+        }
+
+        string? severity = null;
+        if (query.TryGetValue("severity", out var severityValue) && !string.IsNullOrWhiteSpace(severityValue))
+        {
+            var candidate = severityValue.ToString();
+            if (!string.Equals(candidate, "All severities", StringComparison.Ordinal))
+            {
+                if (!LogEventCatalog.Severities.Contains(candidate))
+                {
+                    return Error(StatusCodes.Status400BadRequest, "Invalid 'severity' filter.");
+                }
+
+                severity = candidate;
+            }
+        }
+
+        string? module = null;
+        if (query.TryGetValue("module", out var moduleValue) && !string.IsNullOrWhiteSpace(moduleValue))
+        {
+            var candidate = moduleValue.ToString();
+            if (!string.Equals(candidate, "All modules", StringComparison.Ordinal))
+            {
+                if (!LogEventCatalog.Modules.Contains(candidate))
+                {
+                    return Error(StatusCodes.Status400BadRequest, "Invalid 'module' filter.");
+                }
+
+                module = candidate;
+            }
+        }
+
+        var sortBy = "Time";
+        if (query.TryGetValue("sort", out var sortValue) && !string.IsNullOrWhiteSpace(sortValue))
+        {
+            sortBy = sortValue.ToString()
+                .Replace("time", "Time", StringComparison.OrdinalIgnoreCase)
+                .Replace("severity", "Severity", StringComparison.OrdinalIgnoreCase)
+                .Replace("module", "Module", StringComparison.OrdinalIgnoreCase)
+                .Replace("description", "Description", StringComparison.OrdinalIgnoreCase);
+            if (sortBy is not ("Time" or "Severity" or "Module" or "Description"))
+            {
+                return Error(StatusCodes.Status400BadRequest, "Invalid 'sort' column.");
+            }
+        }
+
+        var descending = true;
+        if (query.TryGetValue("order", out var orderValue) && !string.IsNullOrWhiteSpace(orderValue))
+        {
+            if (string.Equals(orderValue.ToString(), "asc", StringComparison.OrdinalIgnoreCase))
+            {
+                descending = false;
+            }
+            else if (!string.Equals(orderValue.ToString(), "desc", StringComparison.OrdinalIgnoreCase))
+            {
+                return Error(StatusCodes.Status400BadRequest, "Invalid 'order': use asc or desc.");
+            }
+        }
+
+        string? search = null;
+        if (query.TryGetValue("search", out var searchValue) && !string.IsNullOrWhiteSpace(searchValue))
+        {
+            search = searchValue.ToString();
+        }
+
+        var response = await api.QueryEventsAsync(
+            from,
+            to,
+            search,
+            severity,
+            module,
+            sortBy,
+            descending,
+            offset,
+            limit,
+            ct).ConfigureAwait(false);
+        return Results.Json(response, ApiJsonContext.Default.ApiHistoryEventsResponse);
     }
 
     private static async Task<IResult> PutConfigAsync(

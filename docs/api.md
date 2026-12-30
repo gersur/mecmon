@@ -34,6 +34,7 @@ See `docs/config.md` for the config file and hot-reload rules.
 | `GET` | `/api/v1/device` | device object from status; `404` when no UPS is connected |
 | `GET` | `/api/v1/events` | Server-Sent Events stream of policy events | 
 | `GET` | `/api/v1/history?from=&to=&step=` | recorded samples (optional downsampling bucket) |
+| `GET` | `/api/v1/history/events?from=&to=&search=&severity=&module=&sort=&order=&offset=&limit=` | paged events/audit log (default 24 h, limit 100, max 1000) |
 | `GET` | `/api/v1/history/stats` | retention forecast + current DB/sample/event counts |
 | `GET` | `/api/v1/config` | active config |
 | `PUT` | `/api/v1/config` | validate, atomically save and hot-reload config |
@@ -150,6 +151,17 @@ bitwise-ORed and `sampleCount` is the number of raw samples in the bucket. Times
 UTC Unix seconds in SQLite; history is written in batches (`history.batchCommitSeconds`),
 so the most recent samples can lag by up to one batch interval.
 
+### `GET /api/v1/history/events`
+
+Server-side paged event/audit log. Parameters: `from`, `to`, `search` (matches kind/detail),
+`severity` (`Critical`/`Warning`/`Info`), `module` (`Power`/`Battery`/`Shutdown`/`UPS`/
+`Config`/`Control`/`API`/`Agent`/`System`), `sort` (`Time`/`Severity`/`Module`/`Description`),
+`order` (`asc`/`desc`, default `desc`), `offset`, `limit` (1–1000). Response:
+`{from,to,total,offset,limit,hasMore,events:[{id,timestamp,kind,detail}]}`. Audit events
+stored alongside policy events: `config_changed`, `command_executed`, `api_auth_failed`,
+`api_token_used` (state-changing authenticated API calls), `agent_pairing` (pairing endpoint
+attempts).
+
 ### `GET /api/v1/history/stats`
 
 Returns configured interval, `bytesPerRow`, `rowsPerDay`, `dataBytesPerDay`, `maxDays`,
@@ -216,6 +228,30 @@ results:
 other `/api/v1/*` routes. Channel configuration and payloads are described in
 `docs/config.md` under `notify`. Policy events are also delivered to configured
 notification channels independently of the SSE stream.
+
+## Browser head and static hosting
+
+When `api.http.enabled=true`, `mecmond` can serve the published Avalonia browser UI from
+the same origin as the API (no CORS, no server-side rendering). It resolves the web root
+in this order: the `MECMON_WWWROOT` environment variable, `wwwroot` beside the binary,
+then `/usr/share/mecmon/wwwroot` on Linux. It serves static files and falls back to
+`index.html` for client routes, while unmatched `/api/*` and `/health` paths stay `404`.
+
+Build the bundle with the `wasm-tools` workload:
+
+```bash
+dotnet workload install wasm-tools
+dotnet publish src/ui/Mecmon.Ui.Browser -c Release -o artifacts/browser
+# serve artifacts/browser/wwwroot (or copy its contents to wwwroot beside mecmond)
+```
+
+The browser client uses `window.location.origin` and reads an optional bearer token from
+the page query string: `http://host:8080/?token=<api.token>`. Static assets are public;
+`/api/v1/*` keeps the normal bearer-auth rule. The desktop head (`Mecmon.Ui.Desktop`)
+does not use HTTP on Windows: it hosts `mecmond` in-process; on Linux it connects to the
+running daemon over `api.unixSocket` (or `--url`/`--socket`/`--token`/`--config`).
+On Windows the tray menu includes a "Start with Windows" toggle (HKCU
+`Software\Microsoft\Windows\CurrentVersion\Run`).
 
 ## `mecmonctl`
 

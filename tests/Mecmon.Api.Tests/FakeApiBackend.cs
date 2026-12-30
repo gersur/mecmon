@@ -43,6 +43,8 @@ internal sealed class FakeApiBackend : IApiBackend
 
     public List<HistorySample> Samples { get; } = [];
 
+    public List<ApiHistoryEvent> HistoryEvents { get; } = [];
+
     public List<ApiResolvedCommand> ReceivedCommands { get; } = [];
 
     public Func<ApiResolvedCommand, ApiCommandResponse>? CommandHandler { get; set; }
@@ -90,6 +92,53 @@ internal sealed class FakeApiBackend : IApiBackend
             aggregated));
     }
 
+    public Task<ApiHistoryEventsResponse> QueryEventsAsync(
+        DateTimeOffset fromTime,
+        DateTimeOffset toTime,
+        string? search,
+        string? severity,
+        string? moduleFilter,
+        string sortBy,
+        bool descending,
+        int offset,
+        int limit,
+        CancellationToken ct)
+    {
+        IEnumerable<ApiHistoryEvent> query = HistoryEvents;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query = query.Where(item =>
+                item.Kind.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                (item.Detail?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        if (!string.IsNullOrWhiteSpace(severity))
+        {
+            query = query.Where(item => string.Equals(LogEventCatalog.Severity(item.Kind), severity, StringComparison.Ordinal));
+        }
+
+        if (!string.IsNullOrWhiteSpace(moduleFilter))
+        {
+            query = query.Where(item => string.Equals(LogEventCatalog.Module(item.Kind), moduleFilter, StringComparison.Ordinal));
+        }
+
+        var ordered = query.OrderBy(item => item.Timestamp).ThenBy(item => item.Id).ToArray();
+        if (descending)
+        {
+            Array.Reverse(ordered);
+        }
+
+        var page = ordered.Skip(offset).Take(limit).ToArray();
+        return Task.FromResult(new ApiHistoryEventsResponse(
+            fromTime,
+            toTime,
+            ordered.Length,
+            offset,
+            limit,
+            offset + page.Length < ordered.Length,
+            page));
+    }
+
     public Task<ApiHistoryStatsResponse> GetHistoryStatsAsync(CancellationToken ct)
     {
         return Task.FromResult(Stats);
@@ -113,5 +162,13 @@ internal sealed class FakeApiBackend : IApiBackend
     public IApiEventSubscription SubscribeEvents()
     {
         return Events.Subscribe();
+    }
+
+    public List<(string Kind, string Detail)> ApiAuditEvents { get; } = [];
+
+    public Task RecordApiAuditAsync(string kind, string detail, CancellationToken ct = default)
+    {
+        ApiAuditEvents.Add((kind, detail));
+        return Task.CompletedTask;
     }
 }

@@ -22,11 +22,18 @@ internal sealed class TestApiServer : IAsyncDisposable
 
     public string? Token { get; }
 
-    public static async Task<TestApiServer> StartAsync(FakeApiBackend backend, string? token = null)
+    public static async Task<TestApiServer> StartAsync(
+        FakeApiBackend backend,
+        string? token = null,
+        string? staticWebRoot = null)
     {
         ArgumentNullException.ThrowIfNull(backend);
         var port = GetFreePort();
-        var options = new ApiServerOptions(new IPEndPoint(IPAddress.Loopback, port), null, token);
+        var options = new ApiServerOptions(
+            new IPEndPoint(IPAddress.Loopback, port),
+            null,
+            token,
+            staticWebRoot);
         var app = ApiServer.Build(options, backend);
         await app.StartAsync(CancellationToken.None);
         return new TestApiServer(app, port, token);

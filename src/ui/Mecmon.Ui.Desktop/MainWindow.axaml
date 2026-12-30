@@ -2,8 +2,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="using:Mecmon.Ui"
         x:Class="Mecmon.Ui.Desktop.MainWindow"
-        Width="640"
-        Height="400"
+        Width="1120"
+        Height="820"
+        MinWidth="560"
+        MinHeight="420"
         Title="mecmon">
   <ui:MainView />
 </Window>

@@ -272,6 +272,40 @@ public sealed class ApiEndpointTests
     }
 
     [Fact]
+    public async Task History_events_endpoint_returns_persisted_events()
+    {
+        var backend = new FakeApiBackend();
+        var timestamp = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        backend.HistoryEvents.Add(new ApiHistoryEvent(7, timestamp, "power_lost", "mains"));
+        backend.HistoryEvents.Add(new ApiHistoryEvent(8, timestamp.AddMinutes(1), "power_restored", null));
+        await using var server = await TestApiServer.StartAsync(backend);
+        using var client = server.CreateClient();
+
+        using var response = await client.GetAsync(new Uri("/api/v1/history/events?limit=5&order=asc", UriKind.Relative));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        Assert.Equal(2, root.GetProperty("total").GetInt64());
+        Assert.False(root.GetProperty("hasMore").GetBoolean());
+        var events = root.GetProperty("events");
+        Assert.Equal(2, events.GetArrayLength());
+        Assert.Equal("power_lost", events[0].GetProperty("kind").GetString());
+        Assert.Equal("mains", events[0].GetProperty("detail").GetString());
+
+        using var page = await client.GetAsync(new Uri("/api/v1/history/events?limit=1&offset=1", UriKind.Relative));
+        using var pageDocument = JsonDocument.Parse(await page.Content.ReadAsStringAsync());
+        var pageRoot = pageDocument.RootElement;
+        Assert.Equal(2, pageRoot.GetProperty("total").GetInt64());
+        Assert.Equal(1, pageRoot.GetProperty("events").GetArrayLength());
+        Assert.False(pageRoot.GetProperty("hasMore").GetBoolean());
+        Assert.Equal("power_lost", pageRoot.GetProperty("events")[0].GetProperty("kind").GetString());
+
+        using var bad = await client.GetAsync(new Uri("/api/v1/history/events?limit=0", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
     public async Task History_stats_returns_backend_data()
     {
         var backend = new FakeApiBackend();
@@ -386,6 +420,53 @@ public sealed class ApiEndpointTests
             new StringContent("{broken", Encoding.UTF8, "application/json")))
         {
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Static_web_root_serves_browser_shell_without_swallowing_api_routes()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            FormattableString.Invariant($"mecmon-webroot-{Guid.NewGuid():N}"));
+        _ = Directory.CreateDirectory(Path.Combine(root, "assets"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "index.html"), "<html>mecmon ui</html>");
+            await File.WriteAllTextAsync(Path.Combine(root, "assets", "app.js"), "console.log('mecmon');");
+            var backend = new FakeApiBackend();
+            await using var server = await TestApiServer.StartAsync(backend, staticWebRoot: root);
+            using var client = server.CreateClient();
+
+            using (var response = await client.GetAsync(new Uri("/", UriKind.Relative)))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Contains("mecmon ui", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            using (var response = await client.GetAsync(new Uri("/assets/app.js", UriKind.Relative)))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Contains("console.log", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            using (var response = await client.GetAsync(new Uri("/settings", UriKind.Relative)))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Contains("mecmon ui", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            using (var response = await client.GetAsync(new Uri("/api/v1/unknown", UriKind.Relative)))
+            {
+                Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
         }
     }
 

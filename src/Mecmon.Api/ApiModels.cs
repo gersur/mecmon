@@ -97,6 +97,17 @@ public sealed record ApiHistoryResponse(
     double? StepSeconds,
     ApiHistorySample[] Samples);
 
+public sealed record ApiHistoryEvent(long Id, DateTimeOffset Timestamp, string Kind, string? Detail);
+
+public sealed record ApiHistoryEventsResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    long Total,
+    int Offset,
+    int Limit,
+    bool HasMore,
+    ApiHistoryEvent[] Events);
+
 public sealed record ApiHistoryStatsResponse(
     bool Enabled,
     double SampleIntervalSeconds,
@@ -259,6 +270,8 @@ public static class ApiMapping
 [JsonSerializable(typeof(ApiPolicyStatus))]
 [JsonSerializable(typeof(ApiHistoryResponse))]
 [JsonSerializable(typeof(ApiHistorySample))]
+[JsonSerializable(typeof(ApiHistoryEvent))]
+[JsonSerializable(typeof(ApiHistoryEventsResponse))]
 [JsonSerializable(typeof(ApiHistoryStatsResponse))]
 [JsonSerializable(typeof(ApiCommandRequest))]
 [JsonSerializable(typeof(ApiCommandResponse))]

@@ -1,6 +1,1186 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mecmon.Ui"
+             xmlns:primitives="using:Avalonia.Controls.Primitives"
              x:Class="Mecmon.Ui.MainView"
-             x:CompileBindings="True">
-  <TextBlock Text="mecmon" HorizontalAlignment="Center" VerticalAlignment="Center" />
+             x:DataType="vm:MainViewModel"
+             x:CompileBindings="True"
+             Background="{DynamicResource PageBackground}">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="PageBackground" Color="#F3F4F6" />
+          <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SubtleBackground" Color="#F8FAFC" />
+          <SolidColorBrush x:Key="FooterBackground" Color="#E5E7EB" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#D1D5DB" />
+          <SolidColorBrush x:Key="TextPrimary" Color="#111827" />
+          <SolidColorBrush x:Key="TextSecondary" Color="#6B7280" />
+          <SolidColorBrush x:Key="TextWarning" Color="#B45309" />
+          <SolidColorBrush x:Key="TextError" Color="#DC2626" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#0369A1" />
+          <SolidColorBrush x:Key="IconBackground" Color="#E0F2FE" />
+          <SolidColorBrush x:Key="BannerBackground" Color="#DC2626" />
+          <SolidColorBrush x:Key="BannerText" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="LedOffBrush" Color="#D1D5DB" />
+          <SolidColorBrush x:Key="TagBackground" Color="#F3F4F6" />
+          <SolidColorBrush x:Key="TagActiveBackground" Color="#DCFCE7" />
+          <SolidColorBrush x:Key="TagBorderBrush" Color="#D1D5DB" />
+          <SolidColorBrush x:Key="TagActiveBorderBrush" Color="#16A34A" />
+          <SolidColorBrush x:Key="BatteryActiveBackground" Color="#FEF3C7" />
+          <SolidColorBrush x:Key="BatteryActiveBorderBrush" Color="#D97706" />
+          <SolidColorBrush x:Key="ChartGridBrush" Color="#D1D5DB" />
+          <SolidColorBrush x:Key="ChartBorderBrush" Color="#9CA3AF" />
+          <SolidColorBrush x:Key="ChartInputBrush" Color="#0284C7" />
+          <SolidColorBrush x:Key="ChartOutputBrush" Color="#16A34A" />
+          <SolidColorBrush x:Key="SeverityCriticalBg" Color="#FEE2E2" />
+          <SolidColorBrush x:Key="SeverityCriticalFg" Color="#B91C1C" />
+          <SolidColorBrush x:Key="SeverityWarningBg" Color="#FEF3C7" />
+          <SolidColorBrush x:Key="SeverityWarningFg" Color="#B45309" />
+          <SolidColorBrush x:Key="SeverityInfoBg" Color="#E0F2FE" />
+          <SolidColorBrush x:Key="SeverityInfoFg" Color="#0369A1" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PageBackground" Color="#111827" />
+          <SolidColorBrush x:Key="CardBackground" Color="#1F2937" />
+          <SolidColorBrush x:Key="SubtleBackground" Color="#111827" />
+          <SolidColorBrush x:Key="FooterBackground" Color="#1F2937" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#374151" />
+          <SolidColorBrush x:Key="TextPrimary" Color="#F9FAFB" />
+          <SolidColorBrush x:Key="TextSecondary" Color="#9CA3AF" />
+          <SolidColorBrush x:Key="TextWarning" Color="#FBBF24" />
+          <SolidColorBrush x:Key="TextError" Color="#F87171" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8" />
+          <SolidColorBrush x:Key="IconBackground" Color="#0C4A6E" />
+          <SolidColorBrush x:Key="BannerBackground" Color="#B91C1C" />
+          <SolidColorBrush x:Key="BannerText" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="LedOffBrush" Color="#4B5563" />
+          <SolidColorBrush x:Key="TagBackground" Color="#111827" />
+          <SolidColorBrush x:Key="TagActiveBackground" Color="#14532D" />
+          <SolidColorBrush x:Key="TagBorderBrush" Color="#374151" />
+          <SolidColorBrush x:Key="TagActiveBorderBrush" Color="#22C55E" />
+          <SolidColorBrush x:Key="BatteryActiveBackground" Color="#78350F" />
+          <SolidColorBrush x:Key="BatteryActiveBorderBrush" Color="#F59E0B" />
+          <SolidColorBrush x:Key="ChartGridBrush" Color="#374151" />
+          <SolidColorBrush x:Key="ChartBorderBrush" Color="#4B5563" />
+          <SolidColorBrush x:Key="ChartInputBrush" Color="#38BDF8" />
+          <SolidColorBrush x:Key="ChartOutputBrush" Color="#22C55E" />
+          <SolidColorBrush x:Key="SeverityCriticalBg" Color="#7F1D1D" />
+          <SolidColorBrush x:Key="SeverityCriticalFg" Color="#FCA5A5" />
+          <SolidColorBrush x:Key="SeverityWarningBg" Color="#78350F" />
+          <SolidColorBrush x:Key="SeverityWarningFg" Color="#FCD34D" />
+          <SolidColorBrush x:Key="SeverityInfoBg" Color="#0C4A6E" />
+          <SolidColorBrush x:Key="SeverityInfoFg" Color="#7DD3FC" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16" />
+      <Setter Property="Margin" Value="0,0,16,0" />
+    </Style>
+    <Style Selector="Border.sidebar">
+      <Setter Property="Background" Value="{DynamicResource FooterBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,1,0" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="ListBox.nav">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem">
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected">
+      <Setter Property="Background" Value="{DynamicResource TagActiveBackground}" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected TextBlock.nav-label">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBox.nav.collapsed TextBlock.nav-label">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.nav-icon-button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.nav-icon-button.selected">
+      <Setter Property="Background" Value="{DynamicResource TagActiveBackground}" />
+    </Style>
+    <Style Selector="Border.chartcard">
+      <Setter Property="Background" Value="{DynamicResource SubtleBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="Border.banner">
+      <Setter Property="Background" Value="{DynamicResource BannerBackground}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+    <Style Selector="Border.banner TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource BannerText}" />
+    </Style>
+    <Style Selector="Border.flow-node">
+      <Setter Property="Background" Value="{DynamicResource SubtleBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="Border.metric-icon">
+      <Setter Property="Background" Value="{DynamicResource IconBackground}" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+    </Style>
+    <Style Selector="Path.metric-icon">
+      <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Width" Value="21" />
+      <Setter Property="Height" Value="21" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.status-item-dot">
+      <Setter Property="Width" Value="11" />
+      <Setter Property="Height" Value="11" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Background" Value="{DynamicResource LedOffBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.status-item">
+      <Setter Property="Margin" Value="0,0,12,12" />
+    </Style>
+    <Style Selector="StackPanel.status-item TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    </Style>
+    <Style Selector="StackPanel.status-item.on TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="StackPanel.status-item.on Border.status-item-dot">
+      <Setter Property="Background" Value="#22C55E" />
+      <Setter Property="BorderBrush" Value="#15803D" />
+    </Style>
+    <Style Selector="Border.flowpath">
+      <Setter Property="Background" Value="{DynamicResource TagBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TagBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="Border.flowpath TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    </Style>
+    <Style Selector="Border.flowpath.acactive">
+      <Setter Property="Background" Value="{DynamicResource TagActiveBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TagActiveBorderBrush}" />
+    </Style>
+    <Style Selector="Border.flowpath.batteryactive">
+      <Setter Property="Background" Value="{DynamicResource BatteryActiveBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BatteryActiveBorderBrush}" />
+    </Style>
+    <Style Selector="Border.flowpath.acactive TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.flowpath.batteryactive TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.settingrow">
+      <Setter Property="Padding" Value="0,10" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.settingrow-last">
+      <Setter Property="Padding" Value="0,10,0,0" />
+    </Style>
+    <Style Selector="Border.scrollbox">
+      <Setter Property="Background" Value="{DynamicResource SubtleBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Border.logheader">
+      <Setter Property="Background" Value="{DynamicResource SubtleBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="8,8" />
+    </Style>
+    <Style Selector="Border.logrow">
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Button.logheader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Border.sev">
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
+    <Style Selector="Border.sev TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.sev.critical">
+      <Setter Property="Background" Value="{DynamicResource SeverityCriticalBg}" />
+    </Style>
+    <Style Selector="Border.sev.critical TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource SeverityCriticalFg}" />
+    </Style>
+    <Style Selector="Border.sev.warning">
+      <Setter Property="Background" Value="{DynamicResource SeverityWarningBg}" />
+    </Style>
+    <Style Selector="Border.sev.warning TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource SeverityWarningFg}" />
+    </Style>
+    <Style Selector="Border.sev.info">
+      <Setter Property="Background" Value="{DynamicResource SeverityInfoBg}" />
+    </Style>
+    <Style Selector="Border.sev.info TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource SeverityInfoFg}" />
+    </Style>
+    <Style Selector="Button.command">
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="#DC2626" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#B91C1C" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.danger:pointerover">
+      <Setter Property="Background" Value="#B91C1C" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.app-title">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="TextBlock.setting-title">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.unit">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="{DynamicResource TextWarning}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource TextError}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid>
+    <Grid Grid.ColumnDefinitions="Auto,*">
+      <Border Classes="sidebar" Width="{Binding SidebarWidth}">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+            <Button Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="{Binding SidebarButtonTooltip}"
+                    Width="32" Height="32" Padding="0"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+              <Path Data="M3 6 H21 V8 H3 Z M3 11 H21 V13 H3 Z M3 16 H21 V18 H3 Z"
+                    Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource TextPrimary}" />
+            </Button>
+            <TextBlock Grid.Column="1" Text="mecmon" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                       IsVisible="{Binding SidebarVisible}" />
+            <Button Grid.Column="2" Command="{Binding RefreshCommand}"
+                    ToolTip.Tip="Refresh UPS status and history" Width="30" Height="30" Padding="0"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    IsVisible="{Binding SidebarVisible}">
+              <Path Data="M12 5 V1 L7 6 L12 11 V7 C15.31 7 18 9.69 18 13 S15.31 19 12 19 S6 16.31 6 13 H4 C4 17.42 7.58 21 12 21 S20 17.42 20 13 S16.42 5 12 5 Z"
+                    Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource TextPrimary}" />
+            </Button>
+          </Grid>
+          <StackPanel Grid.Row="1" Spacing="1" Margin="2,0,2,8" IsVisible="{Binding SidebarVisible}">
+            <TextBlock Text="{Binding SidebarStatusText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SidebarDeviceText}" Classes="label" FontSize="11" TextWrapping="Wrap"
+                       ToolTip.Tip="{Binding DeviceText}" />
+            <TextBlock Classes="error" Text="{Binding StatusError}" TextWrapping="Wrap"
+                       IsVisible="{Binding HasStatusError}" />
+          </StackPanel>
+          <ListBox Grid.Row="2" Classes="nav" Classes.collapsed="{Binding SidebarCollapsed}"
+                   ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNavItem, Mode=TwoWay}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:NavItem">
+                <Grid ColumnDefinitions="24,*" ColumnSpacing="10">
+                  <Path Data="{Binding Icon, Converter={x:Static vm:GeometryConverter.Instance}}"
+                        Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource TextPrimary}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                  <TextBlock Grid.Column="1" Classes="nav-label" Text="{Binding Label}" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Border Grid.Row="3" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+            <Grid>
+              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding SidebarVisible}">
+                <TextBlock Text="{Binding Copy.VersionLabel}" Classes="label" FontSize="11" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0">
+                  <Button Classes="nav-icon-button" Classes.selected="{Binding IsAboutPage}"
+                          Command="{Binding SelectAboutCommand}" ToolTip.Tip="About">
+                    <Path Data="{Binding AboutNavItem.Icon, Converter={x:Static vm:GeometryConverter.Instance}}"
+                          Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource TextPrimary}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Button>
+                  <Button Classes="nav-icon-button" Command="{Binding CycleThemeCommand}" ToolTip.Tip="{Binding ThemeTooltip}">
+                    <Path Data="{Binding ThemeIconData, Converter={x:Static vm:GeometryConverter.Instance}}"
+                          Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource TextPrimary}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+              <StackPanel Orientation="Vertical" Spacing="2" HorizontalAlignment="Center" IsVisible="{Binding SidebarCollapsed}">
+                <Button Classes="nav-icon-button" Classes.selected="{Binding IsAboutPage}"
+                        Command="{Binding SelectAboutCommand}" ToolTip.Tip="About">
+                  <Path Data="{Binding AboutNavItem.Icon, Converter={x:Static vm:GeometryConverter.Instance}}"
+                        Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource TextPrimary}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+                <Button Classes="nav-icon-button" Command="{Binding CycleThemeCommand}" ToolTip.Tip="{Binding ThemeTooltip}">
+                  <Path Data="{Binding ThemeIconData, Converter={x:Static vm:GeometryConverter.Instance}}"
+                        Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource TextPrimary}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="16,8,0,0">
+        <Border Grid.Row="0" Classes="banner" Margin="0,0,0,8" IsVisible="{Binding OutageBannerVisible}">
+          <TextBlock Text="{Binding OutageBannerText}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </Border>
+        <Grid Grid.Row="1" IsVisible="{Binding IsOverviewPage}">
+        <ScrollViewer>
+          <StackPanel Margin="0,12,0,16" Spacing="12" MaxWidth="1150">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Classes="metric-icon">
+                      <Path Classes="metric-icon" Data="M13 2 L4 14 H11 L10 22 L20 10 H13 Z" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="section" Text="Power flow" Margin="0" />
+                      <TextBlock Text="{Binding FlowModeTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Classes="label" Text="UPS STATUS" HorizontalAlignment="Right" />
+                    <TextBlock Text="{Binding StatusTokensText}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+                  <Border Classes="flow-node">
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="metric-icon">
+                          <Path Classes="metric-icon" Data="M13 2 L4 14 H11 L10 22 L20 10 H13 Z" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Classes="setting-title" Text="AC Input" />
+                          <TextBlock Classes="label" Text="Utility power" />
+                        </StackPanel>
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Voltage" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding InputVoltageText}" />
+                          <TextBlock Classes="unit" Text="V" />
+                        </StackPanel>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Abnormal" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding InputFaultVoltageText}" />
+                          <TextBlock Classes="unit" Text="V" />
+                        </StackPanel>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Frequency" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding FrequencyText}" />
+                          <TextBlock Classes="unit" Text="Hz" />
+                        </StackPanel>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Grid.Row="1" Classes="flow-node">
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="metric-icon">
+                          <Path Classes="metric-icon" Data="M16 4h-2V2h-4v2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H8V6h8v12z" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Classes="setting-title" Text="Battery &amp; Inverter" />
+                          <TextBlock Classes="label" Text="Backup power" />
+                        </StackPanel>
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Battery" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding BatteryVoltageText}" />
+                          <TextBlock Classes="unit" Text="V" />
+                        </StackPanel>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Temperature" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding TemperatureText}" />
+                          <TextBlock Classes="unit" Text="°C" />
+                        </StackPanel>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Inverter" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding InverterStatusText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Grid.Row="0" Grid.Column="1" Classes="flowpath" Classes.acactive="{Binding AcFlowActive}"
+                          VerticalAlignment="Center" Width="190">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <TextBlock Text="{Binding AcPathLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="&#x2192;" FontSize="22" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Grid.Row="1" Grid.Column="1" Classes="flowpath" Classes.batteryactive="{Binding BatteryFlowActive}"
+                          VerticalAlignment="Center" Width="190">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <TextBlock Text="Battery &#x2192; inverter" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="&#x2192;" FontSize="22" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+
+                  <Border Grid.RowSpan="2" Grid.Column="2" Classes="flow-node" VerticalAlignment="Center">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="metric-icon">
+                          <Path Classes="metric-icon" Data="M16 7V3h-2v4h-4V3H8v4H6v7c0 2.21 1.79 4 4 4h1v3h2v-3h1c2.21 0 4-1.79 4-4V7h-2z" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Classes="setting-title" Text="Output" />
+                          <TextBlock Classes="label" Text="PC and loads" />
+                        </StackPanel>
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Voltage" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding OutputVoltageText}" />
+                          <TextBlock Classes="unit" Text="V" />
+                        </StackPanel>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="label" Text="Load" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="value" FontSize="17" Text="{Binding LoadPercentText}" />
+                          <TextBlock Classes="unit" Text="%" />
+                        </StackPanel>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="section" Text="Status" />
+                <primitives:UniformGrid Columns="3">
+                  <StackPanel Classes="status-item" Classes.on="{Binding CommunicationOk}" Orientation="Horizontal" Spacing="10"
+                              ToolTip.Tip="The daemon is receiving status updates from the UPS.">
+                    <Border Classes="status-item-dot" />
+                    <TextBlock Text="Successful Communication" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Classes="status-item" Classes.on="{Binding UpsNormal}" Orientation="Horizontal" Spacing="10"
+                              ToolTip.Tip="The UPS is connected, on AC power and reporting no fault or battery test.">
+                    <Border Classes="status-item-dot" />
+                    <TextBlock Text="UPS Normal" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Classes="status-item" Classes.on="{Binding UtilityNormal}" Orientation="Horizontal" Spacing="10"
+                              ToolTip.Tip="Input power is present and the UPS is not running on battery.">
+                    <Border Classes="status-item-dot" />
+                    <TextBlock Text="Utility Normal" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Classes="status-item" Classes.on="{Binding BatteryLow}" Orientation="Horizontal" Spacing="10"
+                              ToolTip.Tip="The UPS battery is low.">
+                    <Border Classes="status-item-dot" />
+                    <TextBlock Text="Battery Low" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Classes="status-item" Classes.on="{Binding SelfTest}" Orientation="Horizontal" Spacing="10"
+                              ToolTip.Tip="A battery self-test is running.">
+                    <Border Classes="status-item-dot" />
+                    <TextBlock Text="Test in Progress" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Classes="status-item" Classes.on="{Binding ShutdownActive}" Orientation="Horizontal" Spacing="10"
+                              ToolTip.Tip="The UPS acknowledged a shutdown/output-off command.">
+                    <Border Classes="status-item-dot" />
+                    <TextBlock Text="Shutdown Active" VerticalAlignment="Center" />
+                  </StackPanel>
+                </primitives:UniformGrid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="{Binding IsHistoryPage}">
+        <ScrollViewer>
+          <StackPanel Margin="0,12,0,16" Spacing="12" MaxWidth="1150">
+            <Border Classes="card">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="section" Text="History" />
+                <TextBlock Classes="label" Text="{Binding HistoryStatsText}" TextWrapping="Wrap" />
+                <TextBlock Classes="error" Text="{Binding HistoryError}" TextWrapping="Wrap" />
+                <TextBlock Classes="hint" Text="Hover over or near any graph to inspect all readings at that point." />
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+                  <Border Classes="chartcard">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="setting-title" Text="Voltage (V)" />
+                      <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="Input" Foreground="{DynamicResource ChartInputBrush}" />
+                        <TextBlock Text="Output" Foreground="{DynamicResource ChartOutputBrush}" />
+                      </StackPanel>
+                      <vm:HistoryChart Height="210" Samples="{Binding HistorySamples}" Metric="Voltage" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="1" Classes="chartcard">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="setting-title" Text="Load level (%)" />
+                      <TextBlock Classes="hint" Text="UPS load percentage" />
+                      <vm:HistoryChart Height="210" Samples="{Binding HistorySamples}" Metric="LoadPercent" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Row="1" Classes="chartcard">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="setting-title" Text="Battery voltage (V)" />
+                      <TextBlock Classes="hint" Text="UPS battery voltage" />
+                      <vm:HistoryChart Height="210" Samples="{Binding HistorySamples}" Metric="BatteryVoltage" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Row="1" Grid.Column="1" Classes="chartcard">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="setting-title" Text="Temperature (°C)" />
+                      <TextBlock Classes="hint" Text="UPS temperature" />
+                      <vm:HistoryChart Height="210" Samples="{Binding HistorySamples}" Metric="TemperatureC" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Row="2" Classes="chartcard">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="setting-title" Text="Input frequency (Hz)" />
+                      <TextBlock Classes="hint" Text="Input AC frequency" />
+                      <vm:HistoryChart Height="210" Samples="{Binding HistorySamples}" Metric="FrequencyHz" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Row="2" Grid.Column="1" Classes="chartcard">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="setting-title" Text="Input abnormal voltage (V)" />
+                      <TextBlock Classes="hint" Text="Input voltage outside normal range" />
+                      <vm:HistoryChart Height="210" Samples="{Binding HistorySamples}" Metric="InputFaultVoltage" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="{Binding IsControlPage}">
+        <ScrollViewer>
+          <StackPanel Margin="0,12,0,16" Spacing="12" MaxWidth="1000">
+            <Border Classes="card">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="section" Text="UPS control" />
+                <TextBlock Classes="warning" Text="{Binding Copy.CommandSupportWarning}" TextWrapping="Wrap" />
+                <TextBlock Classes="warning" FontWeight="Bold" Text="{Binding Copy.BatteryTestWarning}" TextWrapping="Wrap" />
+                <Border Classes="settingrow">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <Button Classes="command" Content="Battery Test 10 Seconds" Command="{Binding BatteryTest10sCommand}" />
+                    <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center"
+                               Text="Runs a short battery test for about 10 seconds." />
+                  </Grid>
+                </Border>
+                <Border Classes="settingrow">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <Button Classes="command" Content="Battery Low Voltage Test" Command="{Binding BatteryLowVoltageTestCommand}" />
+                    <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center"
+                               Text="Runs a deeper battery test to check low-voltage behavior." />
+                  </Grid>
+                </Border>
+                <Border Classes="settingrow">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBox Text="{Binding MinutesText, Mode=TwoWay}" Width="54" />
+                      <Button Classes="command" Content="Battery Test" Command="{Binding BatteryTestMinutesCommand}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Classes="hint" Text="Runs a timed battery test for 1-99 minutes." />
+                      <TextBlock Classes="warning" Text="{Binding Copy.LongTestWarning}"
+                                 IsVisible="{Binding LongTestWarningVisible}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Classes="settingrow">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <Button Classes="command" Content="Switch Buzzer" Command="{Binding SwitchBuzzerCommand}" />
+                    <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center"
+                               Text="Toggles the UPS buzzer." />
+                  </Grid>
+                </Border>
+                <Border Classes="settingrow">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <Button Classes="command" Content="Cancel Test" Command="{Binding CancelTestCommand}" />
+                    <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center"
+                               Text="Attempts to cancel an active battery test." />
+                  </Grid>
+                </Border>
+                <Border Classes="settingrow">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <Button Classes="command" Content="Cancel Shutdown" Command="{Binding CancelShutdownCommand}" />
+                    <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center"
+                               Text="Attempts to cancel a pending shutdown; some models do not support cancellation." />
+                  </Grid>
+                </Border>
+                <Border Classes="settingrow-last">
+                  <Grid ColumnDefinitions="240,*" ColumnSpacing="14">
+                    <Button Classes="command danger" Content="Shutdown OS and UPS" Command="{Binding ShutdownRequestCommand}" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Classes="hint" Text="Shuts down this PC and turns off the UPS output after the configured delay." />
+                      <TextBlock Classes="warning" Text="{Binding Copy.ShutdownWarning}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <TextBlock Text="{Binding CommandMessage}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="{Binding IsSettingsPage}">
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer Grid.Row="0">
+            <StackPanel Margin="0,12,0,16" Spacing="16" MaxWidth="920">
+              <Border Classes="card">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="section" Text="Shutdown" />
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="On battery grace" />
+                        <TextBlock Classes="hint" Text="How long to wait on battery before shutdown begins." />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBox Text="{Binding GraceSecondsText, Mode=TwoWay}" Width="100" />
+                        <TextBlock Classes="label" Text="s" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Battery low grace" />
+                        <TextBlock Classes="hint" Text="Extra time to wait when the battery is low." />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBox Text="{Binding LowSecondsText, Mode=TwoWay}" Width="100" />
+                        <TextBlock Classes="label" Text="s" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="UPS output delay" />
+                        <TextBlock Classes="hint" Text="How long before the UPS output turns off." />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBox Text="{Binding UpsDelayMinutesText, Mode=TwoWay}" Width="100" />
+                        <TextBlock Classes="label" Text="min" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Sample interval" />
+                        <TextBlock Classes="hint" Text="How often to read UPS status." />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBox Text="{Binding SampleIntervalText, Mode=TwoWay}" Width="100" />
+                        <TextBlock Classes="label" Text="s" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow-last">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Stay off UPS output" />
+                        <TextBlock Classes="hint" Text="Turn off UPS output during shutdown; otherwise only shut down the PC." />
+                      </StackPanel>
+                      <CheckBox Grid.Column="1" IsChecked="{Binding StayOffOutput, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="section" Text="Notifications" />
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Desktop notifications" />
+                        <TextBlock Classes="hint" Text="Show tray/desktop notifications for policy events." />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Content="Test desktop notification" Command="{Binding TestDesktopCommand}" />
+                        <CheckBox IsChecked="{Binding DesktopNotifications, Mode=TwoWay}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="SMTP sender" />
+                        <TextBlock Classes="hint" Text="Configure the email server, sender, recipients and TLS." />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Configure SMTP..." Command="{Binding OpenSmtpEditorCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,280" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Webhook URL" />
+                        <TextBlock Classes="hint" Text="Optional HTTP(S) endpoint for JSON notifications." />
+                      </StackPanel>
+                      <TextBox Grid.Column="1" Text="{Binding Webhook, Mode=TwoWay}" HorizontalAlignment="Right" Width="260" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow-last">
+                    <Grid ColumnDefinitions="*,320" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Notify events" />
+                        <TextBlock Classes="hint" Text="Comma-separated event names; blank means all events." />
+                      </StackPanel>
+                      <TextBox Grid.Column="1" Text="{Binding NotifyEventsText, Mode=TwoWay}" HorizontalAlignment="Right" Width="300" />
+                    </Grid>
+                  </Border>
+                  <TextBlock Text="{Binding TestNotificationMessage}" Classes="hint" Margin="0,8,0,0" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="section" Text="HTTP API" />
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Enable HTTP API" />
+                        <TextBlock Classes="hint" Text="Listen on TCP for the browser UI and remote clients." />
+                      </StackPanel>
+                      <CheckBox Grid.Column="1" IsChecked="{Binding HttpEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,220" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Listen address" />
+                        <TextBlock Classes="hint" Text="IP address and port, e.g. 127.0.0.1:8080." />
+                      </StackPanel>
+                      <TextBox Grid.Column="1" Text="{Binding HttpListen, Mode=TwoWay}" HorizontalAlignment="Right" Width="200" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow-last">
+                    <Grid ColumnDefinitions="*,300" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Bearer token" />
+                        <TextBlock Classes="hint" Text="Required when the HTTP listener is not loopback." />
+                      </StackPanel>
+                      <TextBox Grid.Column="1" Text="{Binding ApiToken, Mode=TwoWay}" PasswordChar="*" HorizontalAlignment="Right" Width="280" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="section" Text="Log forwarding" />
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Syslog" />
+                        <TextBlock Classes="hint" Text="Forward log events over RFC 5424 UDP or TCP." />
+                      </StackPanel>
+                      <CheckBox Grid.Column="1" IsChecked="{Binding SyslogEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <TextBlock Classes="label" Text="Syslog destination (host, port, protocol)" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBox Text="{Binding SyslogHost, Mode=TwoWay}" Width="130" />
+                        <TextBox Text="{Binding SyslogPortText, Mode=TwoWay}" Width="70" />
+                        <ComboBox ItemsSource="{Binding SyslogProtocolOptions}" SelectedItem="{Binding SelectedSyslogProtocol, Mode=TwoWay}" Width="80" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="Windows Event Log" />
+                        <TextBlock Classes="hint" Text="Write events to the Application log (Windows only)." />
+                      </StackPanel>
+                      <CheckBox Grid.Column="1" IsChecked="{Binding WindowsEventLogEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,220" ColumnSpacing="12">
+                      <TextBlock Classes="label" Text="Event Log source" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Text="{Binding WindowsEventLogSource, Mode=TwoWay}" HorizontalAlignment="Right" Width="200" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="setting-title" Text="OpenTelemetry" />
+                        <TextBlock Classes="hint" Text="POST OTLP/HTTP JSON log records to an endpoint." />
+                      </StackPanel>
+                      <CheckBox Grid.Column="1" IsChecked="{Binding OpenTelemetryEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="settingrow-last">
+                    <Grid ColumnDefinitions="*,300" ColumnSpacing="12">
+                      <TextBlock Classes="label" Text="OTLP logs endpoint" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Text="{Binding OpenTelemetryEndpoint, Mode=TwoWay}" HorizontalAlignment="Right" Width="280" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="section" Text="Agent pairing" />
+                  <TextBlock Classes="hint" Text="Pair shutdown agents on other hosts with certificate-pinned mTLS." />
+                  <TextBlock Text="{Binding Copy.AgentPlaceholder}" Classes="hint" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="1" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,2" Margin="0,0,16,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="hint" Text="{Binding SettingsMessage}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Content="Reload" Command="{Binding ReloadSettingsCommand}" />
+                <Button Classes="accent" Content="Save settings" Command="{Binding SaveSettingsCommand}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="{Binding IsLogPage}">
+        <Border Classes="card" Margin="0,12,16,16">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel>
+                <TextBlock Classes="section" Text="Log" />
+                <TextBlock Classes="hint" Text="{Binding LogCountText}" />
+                <TextBlock Classes="hint" Text="{Binding LogMessage}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ComboBox ItemsSource="{Binding LogExportFormatOptions}" SelectedItem="{Binding SelectedLogExportFormat, Mode=TwoWay}" Width="130" />
+                <Button Content="Export logs" Click="OnExportLogsClick" />
+              </StackPanel>
+            </Grid>
+            <WrapPanel Grid.Row="1" Margin="0,10,0,0">
+              <TextBox Text="{Binding LogSearchText, Mode=TwoWay}" PlaceholderText="Search logs" Width="200" Margin="0,0,8,8" />
+              <ComboBox ItemsSource="{Binding LogSeverityOptions}" SelectedItem="{Binding SelectedLogSeverity, Mode=TwoWay}" Width="140" Margin="0,0,8,8" />
+              <ComboBox ItemsSource="{Binding LogModuleOptions}" SelectedItem="{Binding SelectedLogModule, Mode=TwoWay}" Width="130" Margin="0,0,8,8" />
+              <ComboBox ItemsSource="{Binding LogRangeOptions}" SelectedItem="{Binding SelectedLogRange, Mode=TwoWay}" Width="140" Margin="0,0,8,8" />
+              <ComboBox ItemsSource="{Binding LogTimeFormatOptions}" SelectedItem="{Binding SelectedLogTimeFormat, Mode=TwoWay}" Width="150" Margin="0,0,8,8" />
+              <ComboBox ItemsSource="{Binding LogPageSizeOptions}" SelectedItem="{Binding SelectedLogPageSize, Mode=TwoWay}" Width="80" Margin="0,0,8,8" />
+              <Button Content="Clear filters" Command="{Binding ClearLogFiltersCommand}" Margin="0,0,8,8" />
+              <Button Content="Refresh" Command="{Binding RefreshLogsCommand}" Margin="0,0,8,8" />
+            </WrapPanel>
+            <WrapPanel Grid.Row="2" Margin="0,0,0,4">
+              <TextBox Text="{Binding LogPresetName, Mode=TwoWay}" PlaceholderText="Preset name" Width="150" Margin="0,0,8,8" />
+              <Button Content="Save preset" Command="{Binding SaveLogPresetCommand}" Margin="0,0,8,8" />
+              <ComboBox ItemsSource="{Binding LogPresetOptions}" SelectedItem="{Binding SelectedLogPreset, Mode=TwoWay}" Width="160" Margin="0,0,8,8" />
+              <Button Content="Apply preset" Command="{Binding ApplyLogPresetCommand}" Margin="0,0,8,8" />
+              <Button Content="Copy selected" Click="OnCopyLogsClick" Margin="0,0,8,8" />
+            </WrapPanel>
+            <Border Grid.Row="3" Classes="logheader">
+              <Grid ColumnDefinitions="175,110,100,*" ColumnSpacing="8">
+                <Button Classes="logheader" Content="{Binding LogTimeHeader}" Command="{Binding SortLogsCommand}" CommandParameter="Time" />
+                <Button Grid.Column="1" Classes="logheader" Content="{Binding LogSeverityHeader}" Command="{Binding SortLogsCommand}" CommandParameter="Severity" />
+                <Button Grid.Column="2" Classes="logheader" Content="{Binding LogModuleHeader}" Command="{Binding SortLogsCommand}" CommandParameter="Module" />
+                <Button Grid.Column="3" Classes="logheader" Content="{Binding LogDescriptionHeader}" Command="{Binding SortLogsCommand}" CommandParameter="Description" />
+              </Grid>
+            </Border>
+            <Grid Grid.Row="4">
+              <TextBlock Classes="hint" Text="No events match the current filters." IsVisible="{Binding LogEmpty}" Margin="8,12" />
+              <ListBox x:Name="LogList" ItemsSource="{Binding Events}" SelectionMode="Multiple"
+                       SelectionChanged="OnLogSelectionChanged" MinHeight="240" Background="Transparent">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:UiEventItem">
+                    <Border Classes="logrow">
+                      <Grid ColumnDefinitions="175,110,100,*" ColumnSpacing="8">
+                        <TextBlock Text="{Binding TimeText}" FontSize="12" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Classes="sev" Classes.critical="{Binding IsCritical}"
+                                Classes.warning="{Binding IsWarning}" Classes.info="{Binding IsInfo}"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{Binding SeverityIcon}" />
+                            <TextBlock Text="{Binding Severity}" />
+                          </StackPanel>
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding Module}" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding Description}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+            <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,8,0,0">
+              <Button Content="Previous" Command="{Binding PreviousLogPageCommand}" />
+              <TextBlock Grid.Column="1" Classes="hint" Text="{Binding LogPageText}" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="Next" Command="{Binding NextLogPageCommand}" />
+            </Grid>
+            <Border Grid.Row="6" Classes="scrollbox" Padding="10" Margin="0,8,0,0" IsVisible="{Binding LogSelectedDetailVisible}">
+              <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock Text="{Binding LogSelectedDetail}" TextWrapping="Wrap" FontSize="12"
+                                     Foreground="{DynamicResource TextSecondary}" />
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </Border>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="{Binding IsAboutPage}">
+        <ScrollViewer>
+          <StackPanel Margin="0,12,0,16" Spacing="12" MaxWidth="900">
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="title" Text="mecmon" />
+                <TextBlock Text="Independent UPS monitoring and multi-host shutdown for UPSes using the MEC0003 USB bridge."
+                           TextWrapping="Wrap" />
+                <Border Classes="settingrow">
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="label" Text="Version" />
+                    <TextBlock Text="{Binding Copy.Version}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Classes="label" Text="Supported hardware: MEC0003 USB string-descriptor bridge (0001:0000)." TextWrapping="Wrap" />
+                <TextBlock Classes="label" Text="mecmon is licensed under Apache-2.0. Copyright 2026 the mecmon contributors." />
+                <Border Classes="settingrow">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="label" Text="Repository:" VerticalAlignment="Center" />
+                    <HyperlinkButton Content="github.com/gersur/mecmon" NavigateUri="https://github.com/gersur/mecmon" />
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="settingrow">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="setting-title" Text="References and credits" />
+                    <Border Classes="scrollbox" Height="230">
+                      <ScrollViewer Padding="10" VerticalScrollBarVisibility="Auto">
+                        <SelectableTextBlock TextWrapping="Wrap" FontSize="12"
+                                             Foreground="{DynamicResource TextSecondary}"
+                                             Text="mecmon is an independent implementation. It was built by observing the MEC0003 bridge and by studying how the vendor UPSmart application talks to it (interoperability analysis). No code from UPSmart or from the projects below is included in this repository; they were used as references only.&#10;&#10;- Network UPS Tools (NUT), GPL-2.0-or-later: nutdrv_qx (ebkpro/hunnox/krauler subdrivers) — command index table and compatibility facts.&#10;- jeroentrappers/mec0003-ups, MIT: wLength 0x66 refresh rule, usbhid coexistence, one-talker rule and NUT pacing/length shim.&#10;- zommiommy/gcups-rs, Apache-2.0: shutdown delay grid, restore-nibble layout and wake-up index claim.&#10;- carl0sfelipe/nobreak-omarchy, MIT: software USB reset (autoheal) recovery idea.&#10;- VTFLAB/nut-krauler-mec0003-fix: Q1 second-byte corruption note.&#10;- Kri-stof/energenie-ups-linux, MIT: independent confirmation of wLength 0x66.&#10;- AlessioSavelli/greencell-ups-monitor, MIT: GreenCell compatibility note.&#10;- UPSmart (Guangdong IDBK Software Technology Co., Ltd.): vendor application this project interoperates with and replaces. Not affiliated; no vendor code or assets are included. Product names are trademarks of their respective owners." />
+                      </ScrollViewer>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="settingrow-last">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="setting-title" Text="Third-party licenses and notices" />
+                    <Border Classes="scrollbox" Height="200">
+                      <ScrollViewer Padding="10" VerticalScrollBarVisibility="Auto">
+                        <SelectableTextBlock TextWrapping="Wrap" FontSize="12"
+                                             Foreground="{DynamicResource TextSecondary}"
+                                             Text="The desktop and browser distributions include the following third-party components. Their license notices are reproduced here as required by their licenses:&#10;&#10;- Avalonia UI (Avalonia, Avalonia.Desktop, Avalonia.Browser, Avalonia.Themes.Fluent) — MIT License. Copyright (c) AvaloniaUI OÜ and contributors.&#10;- MailKit and MimeKit — MIT License. Copyright (c) Jeffrey Stedfast.&#10;- Microsoft.Data.Sqlite, Microsoft.Extensions.* and the .NET runtime — MIT License. Copyright (c) .NET Foundation and contributors.&#10;- SQLitePCLRaw — Apache-2.0; SQLite — public domain.&#10;- SkiaSharp — MIT License; Skia — BSD-3-Clause. Copyright (c) Microsoft Corporation and Google LLC.&#10;- HarfBuzz and HarfBuzzSharp — MIT License. Copyright (c) Google, Inc., Red Hat, Inc., Mozilla Foundation and contributors.&#10;- Selawik font — SIL Open Font License 1.1. Copyright 2015 Microsoft Corporation; Reserved Font Name Selawik.&#10;- Build/test tooling (not part of the runtime distribution): xunit — Apache-2.0; coverlet — MIT; Microsoft.NET.Test.Sdk — MIT; Microsoft.Extensions.TimeProvider.Testing — MIT." />
+                      </ScrollViewer>
+                    </Border>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Grid>
+
+    <Grid IsVisible="{Binding SmtpEditorVisible}" Background="#99000000">
+      <Border Classes="card" Margin="0" Width="620" MaxHeight="720" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <ScrollViewer>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="section" Text="SMTP sender" />
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="Enable SMTP" />
+                  <TextBlock Classes="hint" Text="Send notifications by email through an SMTP server." />
+                </StackPanel>
+                <CheckBox Grid.Column="1" IsChecked="{Binding SmtpEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="Use TLS" />
+                  <TextBlock Classes="hint" Text="Port 465 uses implicit TLS; other ports use STARTTLS." />
+                </StackPanel>
+                <CheckBox Grid.Column="1" IsChecked="{Binding SmtpUseTls, Mode=TwoWay}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,240" ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="SMTP host" />
+                  <TextBlock Classes="hint" Text="Host name of the SMTP server." />
+                </StackPanel>
+                <TextBox Grid.Column="1" Text="{Binding SmtpHost, Mode=TwoWay}" HorizontalAlignment="Right" Width="220" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="SMTP port" />
+                  <TextBlock Classes="hint" Text="Usually 587 (STARTTLS) or 465 (implicit TLS)." />
+                </StackPanel>
+                <TextBox Grid.Column="1" Text="{Binding SmtpPortText, Mode=TwoWay}" Width="90" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,240" ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="From address" />
+                  <TextBlock Classes="hint" Text="Sender mailbox address." />
+                </StackPanel>
+                <TextBox Grid.Column="1" Text="{Binding SmtpFrom, Mode=TwoWay}" HorizontalAlignment="Right" Width="220" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,280" ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="To addresses" />
+                  <TextBlock Classes="hint" Text="Recipients, separated by commas." />
+                </StackPanel>
+                <TextBox Grid.Column="1" Text="{Binding SmtpToText, Mode=TwoWay}" HorizontalAlignment="Right" Width="260" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow">
+              <Grid ColumnDefinitions="*,240" ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="Username" />
+                  <TextBlock Classes="hint" Text="Leave blank for unauthenticated SMTP." />
+                </StackPanel>
+                <TextBox Grid.Column="1" Text="{Binding SmtpUsername, Mode=TwoWay}" HorizontalAlignment="Right" Width="220" />
+              </Grid>
+            </Border>
+            <Border Classes="settingrow-last">
+              <Grid ColumnDefinitions="*,240" ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="setting-title" Text="Password" />
+                  <TextBlock Classes="hint" Text="Stored in the config file." />
+                </StackPanel>
+                <TextBox Grid.Column="1" Text="{Binding SmtpPassword, Mode=TwoWay}" PasswordChar="*" HorizontalAlignment="Right" Width="220" />
+              </Grid>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+              <Button Content="Send test email" Command="{Binding TestSmtpCommand}" />
+              <Button Classes="accent" Content="Save" Command="{Binding SaveSmtpEditorCommand}" />
+              <Button Content="Close" Command="{Binding CloseSmtpEditorCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding SettingsMessage}" Classes="hint" />
+            <TextBlock Text="{Binding TestNotificationMessage}" Classes="hint" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Grid IsVisible="{Binding ConfirmationVisible}" Background="#99000000">
+      <Border Classes="card" Margin="0" Width="480" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="section" Text="Confirm shutdown" />
+          <TextBlock Text="{Binding ConfirmationText}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelConfirmationCommand}" />
+            <Button Classes="danger" Content="Shutdown OS and UPS" Command="{Binding ConfirmCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
 </UserControl>

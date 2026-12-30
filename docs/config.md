@@ -144,11 +144,22 @@ The remote shutdown agent protocol is wired in phase 10.
 - `log.level`: `debug`, `info`, `warning` or `error`; default `info`.
 - Logs go to standard output (systemd journald on Linux) with UTC timestamps and level
   labels. Changing `log.level` while running takes effect on reload.
+- `log.syslog`: optional `{ "enabled": false, "host": "127.0.0.1", "port": 514,
+  "protocol": "udp" | "tcp" }`; forwards policy and audit events as RFC 5424 frames
+  (`facility=local0`, TCP uses RFC 6587 octet-count framing).
+- `log.windowsEventLog`: optional `{ "enabled": false, "source": "mecmon" }`; writes events
+  to the Windows Application event log via `ReportEventW` (Windows only; source must be
+  registered for the account).
+- `log.openTelemetry`: optional `{ "enabled": false,
+  "endpoint": "http://127.0.0.1:4318/v1/logs" }`; posts OTLP/HTTP JSON log records
+  (`service.name=mecmon`, `event.kind`, `log.module`, severity mapped to OTLP severity
+  numbers). Forwarding failures are logged as warnings and never block UPS monitoring.
+  Configuration changes apply on reload.
 
 ## Hot reload
 
-Changes to `log.level`, `device.sampleIntervalSeconds`, `device.discoveryIntervalSeconds`
-and `history.*` are applied immediately. `shutdown.*` changes are applied once the policy
+Changes to `log.*` (including forwarding), `device.sampleIntervalSeconds`,
+`device.discoveryIntervalSeconds` and `history.*` are applied immediately. `shutdown.*` changes are applied once the policy
 is on mains (not during an active outage or scheduled shutdown); a manual
 `shutdown_os_and_ups` command uses the current config immediately. Changes to
 `device.transport`, ids or `serialPort` cause the current UPS session to be rediscovered.

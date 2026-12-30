@@ -170,6 +170,18 @@ public interface IApiBackend
         TimeSpan? stepInterval,
         CancellationToken ct);
 
+    Task<ApiHistoryEventsResponse> QueryEventsAsync(
+        DateTimeOffset fromTime,
+        DateTimeOffset toTime,
+        string? search,
+        string? severity,
+        string? moduleFilter,
+        string sortBy,
+        bool descending,
+        int offset,
+        int limit,
+        CancellationToken ct);
+
     Task<ApiHistoryStatsResponse> GetHistoryStatsAsync(CancellationToken ct);
 
     Task<ApiCommandResponse> ExecuteCommandAsync(ApiResolvedCommand command, CancellationToken ct);
@@ -177,9 +189,15 @@ public interface IApiBackend
     Task<ApiTestNotificationResponse> SendTestNotificationAsync(string? channel, CancellationToken ct);
 
     IApiEventSubscription SubscribeEvents();
+
+    Task RecordApiAuditAsync(string kind, string detail, CancellationToken ct = default);
 }
 
-public sealed record ApiServerOptions(IPEndPoint? HttpEndpoint, string? UnixSocketPath, string? Token);
+public sealed record ApiServerOptions(
+    IPEndPoint? HttpEndpoint,
+    string? UnixSocketPath,
+    string? Token,
+    string? StaticWebRoot = null);
 
 public static class HistoryAggregation
 {

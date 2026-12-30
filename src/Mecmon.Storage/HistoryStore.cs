@@ -220,6 +220,61 @@ public sealed class HistoryStore : IAsyncDisposable
         }
     }
 
+    public async Task<HistoryEventPage> QueryEventsPageAsync(
+        HistoryEventQuery query,
+        CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfNegative(query.Offset);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(query.Limit);
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var countCommand = _connection.CreateCommand();
+            var countWhere = new List<string>();
+            AddEventFilters(countCommand, query, countWhere, "csev", "cmod");
+            countCommand.CommandText = FormattableString.Invariant(
+                $"SELECT COUNT(*) FROM events WHERE {string.Join(" AND ", countWhere)};");
+            var total = Convert.ToInt64(
+                await countCommand.ExecuteScalarAsync(ct).ConfigureAwait(false),
+                CultureInfo.InvariantCulture);
+
+            await using var command = _connection.CreateCommand();
+            var where = new List<string>();
+            AddEventFilters(command, query, where, "sev", "mod");
+            var orderBy = BuildEventOrderBy(command, query);
+            command.CommandText = FormattableString.Invariant(
+                $"""
+                SELECT id, ts, kind, detail
+                FROM events
+                WHERE {string.Join(" AND ", where)}
+                ORDER BY {orderBy}
+                LIMIT $limit OFFSET $offset;
+                """);
+            AddParameter(command, "$limit", SqliteType.Integer).Value = query.Limit;
+            AddParameter(command, "$offset", SqliteType.Integer).Value = query.Offset;
+
+            var events = new List<HistoryEvent>((int)Math.Min(query.Limit, total));
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                events.Add(new HistoryEvent(
+                    reader.GetInt64(0),
+                    DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1)),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3)));
+            }
+
+            return new HistoryEventPage(events, total);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task SetMetaAsync(string key, string value, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -431,6 +486,115 @@ public sealed class HistoryStore : IAsyncDisposable
             CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
             """;
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static void AddEventFilters(
+        SqliteCommand command,
+        HistoryEventQuery query,
+        List<string> where,
+        string severityPrefix,
+        string modulePrefix)
+    {
+        where.Add("ts >= $from");
+        where.Add("ts <= $to");
+        AddParameter(command, "$from", SqliteType.Integer).Value = query.From.ToUnixTimeSeconds();
+        AddParameter(command, "$to", SqliteType.Integer).Value = query.To.ToUnixTimeSeconds();
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            where.Add("instr(lower(kind || ' ' || coalesce(detail, '')), lower($search)) > 0");
+            AddParameter(command, "$search").Value = query.Search.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Severity))
+        {
+            AddKindFilter(
+                command,
+                where,
+                LogEventCatalog.KindsForSeverity(query.Severity),
+                severityPrefix);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Module))
+        {
+            AddKindFilter(
+                command,
+                where,
+                LogEventCatalog.KindsForModule(query.Module),
+                modulePrefix);
+        }
+    }
+
+    private static void AddKindFilter(
+        SqliteCommand command,
+        List<string> where,
+        string[] kinds,
+        string prefix)
+    {
+        if (kinds.Length == 0)
+        {
+            where.Add("0 = 1");
+            return;
+        }
+
+        var names = new string[kinds.Length];
+        for (var i = 0; i < kinds.Length; i++)
+        {
+            names[i] = FormattableString.Invariant($"${prefix}{i}");
+            AddParameter(command, names[i]).Value = kinds[i];
+        }
+
+        where.Add(FormattableString.Invariant($"kind IN ({string.Join(", ", names)})"));
+    }
+
+    private static string BuildEventOrderBy(SqliteCommand command, HistoryEventQuery query)
+    {
+        var direction = query.Descending ? "DESC" : "ASC";
+        if (string.Equals(query.SortBy, "Severity", StringComparison.Ordinal))
+        {
+            var cases = new List<string>();
+            var parameterIndex = 0;
+            for (var rank = 0; rank < LogEventCatalog.Severities.Count; rank++)
+            {
+                var kinds = LogEventCatalog.KindsForSeverity(LogEventCatalog.Severities[rank]);
+                for (var i = 0; i < kinds.Length; i++)
+                {
+                    var name = FormattableString.Invariant($"$sortsev{parameterIndex++}");
+                    AddParameter(command, name).Value = kinds[i];
+                    cases.Add(FormattableString.Invariant($"WHEN {name} THEN {rank}"));
+                }
+            }
+
+            return FormattableString.Invariant(
+                $"CASE kind {string.Join(' ', cases)} ELSE 9 END {direction}, ts DESC, id DESC");
+        }
+
+        if (string.Equals(query.SortBy, "Module", StringComparison.Ordinal))
+        {
+            var cases = new List<string>();
+            var parameterIndex = 0;
+            for (var rank = 0; rank < LogEventCatalog.Modules.Count; rank++)
+            {
+                var kinds = LogEventCatalog.KindsForModule(LogEventCatalog.Modules[rank]);
+                for (var i = 0; i < kinds.Length; i++)
+                {
+                    var name = FormattableString.Invariant($"$sortmod{parameterIndex++}");
+                    AddParameter(command, name).Value = kinds[i];
+                    cases.Add(FormattableString.Invariant($"WHEN {name} THEN {rank}"));
+                }
+            }
+
+            return FormattableString.Invariant(
+                $"CASE kind {string.Join(' ', cases)} ELSE 99 END {direction}, ts DESC, id DESC");
+        }
+
+        if (string.Equals(query.SortBy, "Description", StringComparison.Ordinal))
+        {
+            return FormattableString.Invariant(
+                $"lower(kind || ' ' || coalesce(detail, '')) {direction}, ts DESC, id DESC");
+        }
+
+        return FormattableString.Invariant($"ts {direction}, id {direction}");
     }
 
     private static SqliteParameter AddParameter(SqliteCommand command, string name, SqliteType type = SqliteType.Text)

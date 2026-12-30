@@ -2,7 +2,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Mecmon.Ui.Browser.App"
              RequestedThemeVariant="Default">
+  <Application.Resources>
+    <FontFamily x:Key="ContentControlThemeFontFamily">avares://Mecmon.Ui/Assets/Fonts#Selawik</FontFamily>
+    <FontFamily x:Key="TextControlThemeFontFamily">avares://Mecmon.Ui/Assets/Fonts#Selawik</FontFamily>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="avares://Mecmon.Ui/Assets/Fonts#Selawik" />
+    </Style>
+    <Style Selector="SelectableTextBlock">
+      <Setter Property="FontFamily" Value="avares://Mecmon.Ui/Assets/Fonts#Selawik" />
+    </Style>
   </Application.Styles>
 </Application>
