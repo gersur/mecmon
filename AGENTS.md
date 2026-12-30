@@ -9,15 +9,17 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–2 done** — solution scaffold + CI skeleton + NativeAOT spike gate, and the
-driver layer + `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command
-table, delay grid, factory/probe, conformance tests). `DriverRegistry.Default` lives in
-`src/Mecmon.Drivers/` (composition root) to avoid a Core↔driver project cycle.
+**Phase 1–3 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+`mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
+factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
+decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
+`mecmonctl device probe` (live read verified on Windows, Q1 only). `DriverRegistry.Default`
+lives in `src/Mecmon.Drivers/` (composition root) to avoid a Core↔driver project cycle.
 
-Next: **phase 3** — transports (Windows HID, Linux usbfs, serial, Fake), pacing decorator,
-device enumeration + probe, sampler. Remaining phase-1 placeholders: `Mecmon.Api/SpikeApi.cs`,
-`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Cli/Agent `Program.cs` and the UI
-hello views.
+Next: **phase 4** — policy state machine (grace timer, battery-low, self-test guard,
+stay-off, `dryRun`, events) with fake-clock tests. Remaining phase-1 placeholders:
+`Mecmon.Api/SpikeApi.cs`, `Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`,
+Agent `Program.cs` and the UI hello views.
 
 ## Build & test
 

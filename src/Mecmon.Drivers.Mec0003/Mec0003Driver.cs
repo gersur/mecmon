@@ -33,7 +33,7 @@ internal sealed class Mec0003Driver : IUpsDriver
                 Mec0003Commands.DescriptorLength,
                 ct).ConfigureAwait(false);
 
-            if (!DescriptorDecoder.TryDecode(descriptor, out var reply) ||
+            if (!UsbStringDescriptor.TryDecode(descriptor, out var reply) ||
                 !Q1Parser.TryParse(reply, out var reading) ||
                 reading.IsAllZero)
             {
@@ -133,7 +133,7 @@ internal sealed class Mec0003Driver : IUpsDriver
             Mec0003Commands.DescriptorLength,
             ct).ConfigureAwait(false);
 
-        if (!DescriptorDecoder.TryDecode(descriptor, out var reply))
+        if (!UsbStringDescriptor.TryDecode(descriptor, out var reply))
         {
             _identity = UpsIdentity.Unknown;
             return;

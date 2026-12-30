@@ -6,12 +6,13 @@ file is the index and the "what you need to know before touching code" sheet.
 
 ## 0. TL;DR
 
-- **Phase 1–2 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
+- **Phase 1–3 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
   `Directory.Build.props`, `Directory.Packages.props`), all `src/` + `tests/` projects,
   `packaging/`, `.github/workflows/{ci,release}.yml`, the NativeAOT spike gate (verified
-  locally and CI green), and the driver layer + `mec0003` driver with conformance tests.
-  Next task: **phase 3 — transports + pacing decorator + enumeration/probe + sampler**
-  (`docs/PLAN.md` §13).
+  locally and CI green), the driver layer + `mec0003` driver with conformance tests, and
+  the transports (Windows HID, Linux usbfs, Fake), pacing decorator, device discovery +
+  probe, sampler and `mecmonctl device probe`. Windows live read verified (Q1 only).
+  Next task: **phase 4 — policy state machine** (`docs/PLAN.md` §13).
 - Scope: a rewrite of **UPSmart** (IDBK) for UPSes with the **MEC0003** USB bridge — Windows
   desktop app + headless Linux daemon + multi-host shutdown agent.
 - Target: **.NET 11 (`net11.0`, SDK 11.0.101)**, Avalonia UI, **NativeAOT on Linux**, self-contained
@@ -121,7 +122,7 @@ the UPS has no "cut when load drops" command.
 ## 4. Open / unverified (do not treat as settled)
 
 1. **usbfs on Linux** — control transfer while `usbhid` stays bound: reported working (mec0003-ups,
-   Debian 13) but **not tested on our Pi** yet. Phase 3 will.
+   Debian 13); Windows HID live read verified in phase 3, **usbfs still not tested on the Pi**.
 2. **`T<n>` (0x06) for n ≥ 10** — encoding is UPSmart's formula (`0x64 + (n%10) + ((n/10)<<4)`);
    identical to NUT's `0x64+n` for n ≤ 9. Device decode for n ≥ 10 unobserved → UI warns ≥ 10 min.
 3. **Mains-cycle auto-restart** — after output-off *and* mains removed, does the output come back
@@ -130,14 +131,16 @@ the UPS has no "cut when load drops" command.
 4. **Wake-up `0x0a`** — claimed by `gcups-rs` (CLI `wakeup`); untested. `I` (`0x0c`) returns a model
    string (`# 2000VA`) on GreenCell vs firmware (`# V3.8`) here.
 
-## 5. Next step — phase 3 (start here in VS Code)
+## 5. Next step — phase 4 (start here in VS Code)
 
-Phase 2 gate passed: canonical model + driver/transport contracts in `Mecmon.Core`,
-`Mecmon.Drivers.Mec0003` (Q1 parser, status bits/tokens, command table, delay grid,
-factory/probe, identity, pacing metadata) and `Mecmon.Drivers` composition root with
-`DriverRegistry.Default`; conformance tests use fake HID transports and real captures.
-Phase 3: implement Windows HID (`hid.dll`) / Linux usbfs transports, `FakeTransport`,
-pacing decorator (≥ 500 ms, single-flight), `IDeviceEnumerator` + probe flow and the sampler.
+Phase 3 gate passed locally: Windows HID (`hid.dll`) / Linux usbfs (`ioctl`) / Fake
+transports, `PacedTransport` (≥ 500 ms, single-flight, `TimeProvider`), `DeviceDiscovery`
+(enumerate → match → paced probe → create), `UpsSampler` (failed poll ⇒ stale, never
+synthesized) and `mecmonctl device probe`; Windows live read verified (236 V in / 235 V out,
+53 %, 49.8 Hz, 13.6 V batt, 29 °C, firmware V3.8, Q1 only — UPSmart stopped first).
+Linux tests and CLI NativeAOT publish verified in WSL; Linux usbfs on the Pi still to test
+on real hardware. Next: phase 4 policy state machine (grace timer, battery low, self-test
+guard, stay-off, `dryRun`, events) with fake-clock tests.
 
 Phase 1 gate passed locally: Linux/WSL `dotnet build -warnaserror` (0 warnings),
 `dotnet test`, `dotnet format --verify-no-changes`, and `dotnet publish -r linux-x64
@@ -162,7 +165,7 @@ PATH), `clang`, `zlib1g-dev`, `libicu76`, `xvfb` + X11 libs, `gcc-aarch64-linux-
 shared `bin/obj` churn.
 
 Phase 1 placeholders to replace in later phases: `Mecmon.Api/SpikeApi.cs`,
-`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Cli/Agent `Program.cs`,
+`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Agent `Program.cs`,
 UI hello views, the systemd/udev drafts.
 Packages pinned in `Directory.Packages.props`: Avalonia 12.2.2, Microsoft.Data.Sqlite
 11.0.1, SQLitePCLRaw.bundle_e_sqlite3 3.0.5, xunit 2.9.3. Known traps handled: minimal

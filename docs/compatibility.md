@@ -124,7 +124,7 @@ EAST's). Only the IDBK/MEC0003 one matters here.
    13.4 29.0 00001000`), and index `0x0c` should look like `# … V3.8 …`.
 4. Do **not** judge by VID:PID alone — §4 shows several protocols share it.
 
-`mecmonctl device probe` (to be added in phase 3) does 1–3 and prints the verdict.
+`mecmonctl device probe` does 1–3 and prints the verdict.
 
 ## 7. Out of scope (for now)
 

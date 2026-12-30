@@ -40,7 +40,7 @@ public sealed class Mec0003DriverFactory : IUpsDriverFactory
             Mec0003Commands.ProductIndex,
             Mec0003Commands.DescriptorLength,
             ct).ConfigureAwait(false);
-        if (!DescriptorDecoder.TryDecode(productDescriptor, out var product) ||
+        if (!UsbStringDescriptor.TryDecode(productDescriptor, out var product) ||
             !string.Equals(product, ProductName, StringComparison.Ordinal))
         {
             return ProbeResult.NotMatched("String descriptor 1 did not report MEC0003.");
@@ -50,7 +50,7 @@ public sealed class Mec0003DriverFactory : IUpsDriverFactory
             Mec0003Commands.StatusIndex,
             Mec0003Commands.DescriptorLength,
             ct).ConfigureAwait(false);
-        if (!DescriptorDecoder.TryDecode(statusDescriptor, out var reply) ||
+        if (!UsbStringDescriptor.TryDecode(statusDescriptor, out var reply) ||
             !Q1Parser.TryParse(reply, out var reading) ||
             reading.IsAllZero)
         {

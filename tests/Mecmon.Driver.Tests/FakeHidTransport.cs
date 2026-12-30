@@ -1,4 +1,3 @@
-using System.Text;
 using Mecmon.Core;
 
 namespace Mecmon.Driver.Tests;
@@ -35,12 +34,7 @@ internal static class TestProtocol
 
     public static byte[] Descriptor(string text)
     {
-        var payload = Encoding.Unicode.GetBytes(text);
-        var descriptor = new byte[payload.Length + 2];
-        descriptor[0] = checked((byte)descriptor.Length);
-        descriptor[1] = 0x03;
-        payload.CopyTo(descriptor, 2);
-        return descriptor;
+        return UsbStringDescriptor.Encode(text);
     }
 
     public static string FormatUnexpectedIndex(ushort index)

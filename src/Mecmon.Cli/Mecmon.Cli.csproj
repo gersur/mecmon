@@ -3,4 +3,9 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>mecmonctl</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Mecmon.Core/Mecmon.Core.csproj" />
+    <ProjectReference Include="../Mecmon.Drivers/Mecmon.Drivers.csproj" />
+    <ProjectReference Include="../Mecmon.Transport/Mecmon.Transport.csproj" />
+  </ItemGroup>
 </Project>

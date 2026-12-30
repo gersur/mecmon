@@ -22,3 +22,13 @@ public interface ISerialTransport : IUpsTransport
 
     ValueTask<byte[]> ReadUntilAsync(byte terminator, TimeSpan timeout, CancellationToken ct);
 }
+
+public interface IDeviceEnumerator
+{
+    ValueTask<IReadOnlyList<DeviceDescriptor>> EnumerateAsync(CancellationToken ct);
+}
+
+public interface ITransportFactory
+{
+    IUpsTransport Open(DeviceDescriptor device);
+}
