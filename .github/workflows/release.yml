@@ -1,0 +1,117 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux-aot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install NativeAOT toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+      - name: Restore
+        run: dotnet restore Mecmon.slnx
+      - name: Publish NativeAOT binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/publish
+          for rid in linux-x64 linux-arm64; do
+            for item in \
+              "daemon:Mecmon.Daemon" \
+              "ctl:Mecmon.Cli" \
+              "agent:Mecmon.Agent" \
+              "ui:Mecmon.Ui.Desktop"; do
+              IFS=: read -r key proj <<< "$item"
+              out="artifacts/publish/${key}-${rid}"
+              extra=""
+              if [ "${rid}" = "linux-arm64" ]; then
+                extra="-p:ObjCopyName=aarch64-linux-gnu-objcopy"
+              fi
+              dotnet publish "src/${proj}" -c Release -r "${rid}" \
+                -p:PublishAot=true -p:TreatWarningsAsErrors=true -p:TrimmerSingleWarn=false ${extra} \
+                -o "${out}"
+            done
+          done
+      - name: Package Linux artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts/publish
+          for d in daemon-linux-* ctl-linux-* agent-linux-* ui-linux-*; do
+            tar -czf "${d}.tar.gz" "${d}"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: artifacts/publish/*.tar.gz
+
+  windows-desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore Mecmon.slnx
+      - name: Publish self-contained desktop app
+        run: dotnet publish src/ui/Mecmon.Ui.Desktop -c Release -r win-x64 --self-contained true -o artifacts/publish/desktop-win-x64
+      - name: Package Windows artifacts
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/publish/desktop-win-x64 -DestinationPath artifacts/publish/desktop-win-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: artifacts/publish/desktop-win-x64.zip
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Publish browser head
+        run: dotnet publish src/ui/Mecmon.Ui.Browser -c Release -o artifacts/browser
+      - name: Package browser artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          tar -czf browser-wwwroot.tar.gz browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-browser
+          path: artifacts/browser-wwwroot.tar.gz
+
+  publish-release:
+    needs: [linux-aot, windows-desktop, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Generate checksums
+        run: |
+          set -euo pipefail
+          find artifacts -type f -print0 | sort -z | xargs -0 sha256sum > checksums.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/**/*.tar.gz
+            artifacts/**/*.zip
+            checksums.txt
+          generate_release_notes: true

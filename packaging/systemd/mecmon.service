@@ -1,0 +1,13 @@
+[Unit]
+Description=mecmon UPS monitoring daemon
+Documentation=https://github.com/gersur/mecmon
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/mecmon/mecmond
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

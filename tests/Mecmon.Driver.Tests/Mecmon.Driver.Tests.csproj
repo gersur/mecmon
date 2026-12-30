@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Mecmon.Core/Mecmon.Core.csproj" />
+    <ProjectReference Include="../../src/Mecmon.Drivers.Mec0003/Mecmon.Drivers.Mec0003.csproj" />
+  </ItemGroup>
+</Project>

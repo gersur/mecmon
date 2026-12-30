@@ -18,3 +18,7 @@ artifacts/
 # OS junk
 Thumbs.db
 .DS_Store
+
+# Kilo Agent Manager local state
+.kilo/agent-manager.json
+.kilo/worktrees/

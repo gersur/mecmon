@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mecmon.Core/Mecmon.Core.csproj" />
+    <Project Path="src/Mecmon.Transport/Mecmon.Transport.csproj" />
+    <Project Path="src/Mecmon.Drivers.Mec0003/Mecmon.Drivers.Mec0003.csproj" />
+    <Project Path="src/Mecmon.Storage/Mecmon.Storage.csproj" />
+    <Project Path="src/Mecmon.Platform/Mecmon.Platform.csproj" />
+    <Project Path="src/Mecmon.Api/Mecmon.Api.csproj" />
+    <Project Path="src/Mecmon.Notify/Mecmon.Notify.csproj" />
+    <Project Path="src/Mecmon.Daemon/Mecmon.Daemon.csproj" />
+    <Project Path="src/Mecmon.Cli/Mecmon.Cli.csproj" />
+    <Project Path="src/Mecmon.Agent/Mecmon.Agent.csproj" />
+  </Folder>
+  <Folder Name="/src/ui/">
+    <Project Path="src/ui/Mecmon.Ui/Mecmon.Ui.csproj" />
+    <Project Path="src/ui/Mecmon.Ui.Desktop/Mecmon.Ui.Desktop.csproj" />
+    <Project Path="src/ui/Mecmon.Ui.Browser/Mecmon.Ui.Browser.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mecmon.Api.Tests/Mecmon.Api.Tests.csproj" />
+    <Project Path="tests/Mecmon.Core.Tests/Mecmon.Core.Tests.csproj" />
+    <Project Path="tests/Mecmon.Driver.Tests/Mecmon.Driver.Tests.csproj" />
+    <Project Path="tests/Mecmon.Storage.Tests/Mecmon.Storage.Tests.csproj" />
+  </Folder>
+</Solution>

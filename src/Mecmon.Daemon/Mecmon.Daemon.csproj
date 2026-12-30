@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>mecmond</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Mecmon.Api/Mecmon.Api.csproj" />
+    <ProjectReference Include="../Mecmon.Storage/Mecmon.Storage.csproj" />
+  </ItemGroup>
+</Project>

@@ -6,8 +6,12 @@ file is the index and the "what you need to know before touching code" sheet.
 
 ## 0. TL;DR
 
-- **Docs-only repo right now.** No code, no solution. Phase 0 (docs) is done; the next task is
-  **phase 1 — solution scaffold + CI skeleton + the NativeAOT spike gate** (`docs/PLAN.md` §13).
+- **Phase 1 is done:** solution scaffold (`Mecmon.slnx`, `global.json`,
+  `Directory.Build.props`, `Directory.Packages.props`), all `src/` + `tests/` projects,
+  `packaging/`, `.github/workflows/{ci,release}.yml`, and the NativeAOT spike gate.
+  The Kestrel + SQLite spike (`Mecmon.Daemon` → `mecmond`) and the Avalonia hello
+  (`Mecmon.Ui.Desktop`) publish clean for `linux-x64` (zero IL2xxx/IL3xxx) and run.
+  Next task: **phase 2 — driver layer + the `mec0003` driver** (`docs/PLAN.md` §13).
 - Scope: a rewrite of **UPSmart** (IDBK) for UPSes with the **MEC0003** USB bridge — Windows
   desktop app + headless Linux daemon + multi-host shutdown agent.
 - Target: **.NET 11 (`net11.0`, SDK 11.0.101)**, Avalonia UI, **NativeAOT on Linux**, self-contained
@@ -126,29 +130,41 @@ the UPS has no "cut when load drops" command.
 4. **Wake-up `0x0a`** — claimed by `gcups-rs` (CLI `wakeup`); untested. `I` (`0x0c`) returns a model
    string (`# 2000VA`) on GreenCell vs firmware (`# V3.8`) here.
 
-## 5. Next step — phase 1 (start here in VS Code)
+## 5. Next step — phase 2 (start here in VS Code)
 
-Gate: **solution scaffold + CI skeleton + AOT spike**: Kestrel + SQLite + Avalonia hello published
-with `PublishAot` on **linux-x64**, **zero IL2xxx/IL3xxx warnings**, and it runs.
+Phase 1 gate passed locally: Linux/WSL `dotnet build -warnaserror` (0 warnings),
+`dotnet test`, `dotnet format --verify-no-changes`, and `dotnet publish -r linux-x64
+-p:PublishAot=true` for `mecmond` + `Ui.Desktop` all succeed with no IL2xxx/IL3xxx;
+the published `mecmond` runs (SQLite sample + `/health`), the UI launches under Xvfb.
+Linux arm64 cross-publish verified for `mecmond` with
+`-p:ObjCopyName=aarch64-linux-gnu-objcopy`. CI workflows are committed but not yet run
+on GitHub Actions.
 
-Sketch of the first commands (SDK 11.0.101 is pinned by `global.json` once you create it):
+Commands (SDK 11.0.101 pinned by `global.json`):
 
 ```bash
-dotnet new sln -n Mecmon            # .NET 10+ emits Mecmon.slnx
-dotnet new classlib -o src/Mecmon.Core
-dotnet new console  -o src/Mecmon.Daemon
-# … plus Mecmon.Transport, Mecmon.Drivers.Mec0003, Mecmon.Cli, Mecmon.Agent, Ui.*, tests/*
-dotnet new xunit -o tests/Mecmon.Core.Tests
-dotnet build -warnaserror
-dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true   # needs clang on Linux/CI
+dotnet build Mecmon.slnx -warnaserror
+dotnet test Mecmon.slnx
+dotnet format Mecmon.slnx --verify-no-changes
+dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true   # needs clang on Linux
 ```
 
-Package pins to check in the spike: `Avalonia` 12.x (nuspec targets net10.0/net8.0 — fine for
-net11.0), `Microsoft.Data.Sqlite` + `SQLitePCLRaw.bundle_e_sqlite3` (need `e_sqlite3` beside the
-AOT exe + `SQLitePCL.Batteries_V2.Init()`), `MailKit` (SMTP).
-Known traps: **Avalonia `UseOptimizedPublish=false`** (#22465 / sdk #56645 — otherwise "No
-precompiled XAML found" under optimized AOT publish); no `BeforeBuild`/`AfterBuild` hooks (.NET 12
-drops them for AOT publish); `IsAotCompatible` on every lib.
+WSL Debian setup on this PC: SDK 11.0.101 in `/home/builduser/.dotnet` (not on default
+PATH), `clang`, `zlib1g-dev`, `libicu76`, `xvfb` + X11 libs, `gcc-aarch64-linux-gnu` +
+`binutils-aarch64-linux-gnu`. Publish from `/mnt/c/...` with `--artifacts-path` or expect
+shared `bin/obj` churn.
+
+Phase 1 placeholders to replace in later phases: `Mecmon.Api/SpikeApi.cs`,
+`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Cli/Agent `Program.cs`,
+UI hello views, `UpsFlags` seed, `Mec0003DriverInfo.DriverId`, the systemd/udev drafts.
+Packages pinned in `Directory.Packages.props`: Avalonia 12.2.2, Microsoft.Data.Sqlite
+11.0.1, SQLitePCLRaw.bundle_e_sqlite3 3.0.5, xunit 2.9.3. Known traps handled: minimal
+API needs `<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>`
+(IL2026/IL3050 otherwise); UI projects pin `UseOptimizedPublish=false`; no
+`BeforeBuild`/`AfterBuild` hooks; `IsAotCompatible` on every lib besides tests.
+`Mecmon.Ui.Browser` builds and publishes as a plain net11.0-browser assembly; a real
+Wasm `wwwroot` bundle needs the `wasm-tools` workload (release.yml installs it — verify
+in phase 9).
 
 ## 6. Dev environment on the Windows box (state at handoff)
 

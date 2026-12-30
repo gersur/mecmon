@@ -1,0 +1,108 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore Mecmon.slnx
+      - name: Build
+        run: dotnet build Mecmon.slnx --no-restore -warnaserror
+      - name: Test
+        run: dotnet test Mecmon.slnx --no-build --collect:"XPlat Code Coverage" --results-directory artifacts/test-results --logger "trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: artifacts/test-results
+      - name: Format
+        run: dotnet format Mecmon.slnx --verify-no-changes --no-restore
+
+  aot-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install NativeAOT toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+      - name: Restore
+        run: dotnet restore Mecmon.slnx
+      - name: Publish NativeAOT binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/publish
+          for rid in linux-x64 linux-arm64; do
+            for item in \
+              "daemon:Mecmon.Daemon" \
+              "ctl:Mecmon.Cli" \
+              "agent:Mecmon.Agent" \
+              "ui:Mecmon.Ui.Desktop"; do
+              IFS=: read -r key proj <<< "$item"
+              out="artifacts/publish/${key}-${rid}"
+              log="artifacts/publish/${key}-${rid}.log"
+              extra=""
+              if [ "${rid}" = "linux-arm64" ]; then
+                extra="-p:ObjCopyName=aarch64-linux-gnu-objcopy"
+              fi
+              dotnet publish "src/${proj}" -c Release -r "${rid}" \
+                -p:PublishAot=true -p:TreatWarningsAsErrors=true -p:TrimmerSingleWarn=false ${extra} \
+                -o "${out}" >"${log}" 2>&1
+              if grep -E "(warning|error) IL[23][0-9]{3}" "${log}"; then
+                echo "AOT/trim warnings in ${proj} (${rid})"
+                exit 1
+              fi
+            done
+          done
+          du -sb artifacts/publish/* > artifacts/publish/sizes.txt
+          cat artifacts/publish/sizes.txt
+      - name: Smoke-run Linux binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./artifacts/publish/daemon-linux-x64/mecmond
+          ./artifacts/publish/ctl-linux-x64/mecmonctl
+          ./artifacts/publish/agent-linux-x64/mecmon-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-aot
+          path: artifacts/publish
+
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore Mecmon.slnx
+      - name: Build
+        run: dotnet build Mecmon.slnx --no-restore -warnaserror
+      - name: Publish self-contained desktop app
+        run: dotnet publish src/ui/Mecmon.Ui.Desktop -c Release -r win-x64 --self-contained true -o artifacts/publish/desktop-win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-win-x64
+          path: artifacts/publish/desktop-win-x64
