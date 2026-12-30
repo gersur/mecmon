@@ -38,6 +38,7 @@ See `docs/config.md` for the config file and hot-reload rules.
 | `GET` | `/api/v1/config` | active config |
 | `PUT` | `/api/v1/config` | validate, atomically save and hot-reload config |
 | `POST` | `/api/v1/commands` | execute a UPS command (or manual OS+UPS shutdown) |
+| `POST` | `/api/v1/notify/test` | send a test notification through configured channels |
 | `GET` | `/api/v1/agents` | reserved: returns `{"agents":[]}` |
 | `POST` | `/api/v1/agents` | reserved: `501` until agent pairing |
 | `DELETE` | `/api/v1/agents/{id}` | reserved: `501` until agent pairing |
@@ -194,6 +195,28 @@ Command warnings (model-neutral; UI/docs copy):
 - Switch Buzzer / Cancel Test / Cancel Shutdown: "Some UPS models do not support these commands."
 - Shutdown OS and UPS: "The UPS output turns back on when you press the UPS button **or** when mains power returns."
 
+### `POST /api/v1/notify/test`
+
+Optional body `{"channel":"desktop"|"smtp"|"webhook"|"all"}`; an empty body or `all` sends
+through every configured channel. Always `200` for a valid request, with per-channel
+results:
+
+```json
+{
+  "ok": false,
+  "error": "One or more notification channels failed.",
+  "results": [
+    { "channel": "desktop", "success": true, "error": null },
+    { "channel": "smtp", "success": false, "error": "connection refused" }
+  ]
+}
+```
+
+`400` for malformed JSON or an unknown channel; authentication is the same bearer rule as
+other `/api/v1/*` routes. Channel configuration and payloads are described in
+`docs/config.md` under `notify`. Policy events are also delivered to configured
+notification channels independently of the SSE stream.
+
 ## `mecmonctl`
 
 Global options: `--url <http://host:port>`, `--socket <path>`, `--token <token>`,
@@ -213,6 +236,7 @@ mecmonctl config set <file|->                  # PUT config
 mecmonctl command <id> [--minutes N] [--json]
 mecmonctl shutdown [--ups] [--json]            # command shutdown_os_and_ups
 mecmonctl events [--count N] [--json]          # SSE stream
+mecmonctl notify test [--channel desktop|smtp|webhook|all] [--json]
 ```
 
 Exit code is `0` on success and `1` on API/validation/connection errors.

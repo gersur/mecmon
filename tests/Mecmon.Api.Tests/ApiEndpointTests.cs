@@ -337,6 +337,59 @@ public sealed class ApiEndpointTests
     }
 
     [Fact]
+    public async Task Test_notification_endpoint_validates_channel_and_returns_results()
+    {
+        var backend = new FakeApiBackend();
+        await using var server = await TestApiServer.StartAsync(backend);
+        using var client = server.CreateClient();
+
+        using (var response = await client.PostAsync(
+            new Uri("/api/v1/notify/test", UriKind.Relative),
+            new StringContent("{}", Encoding.UTF8, "application/json")))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Null(backend.LastTestNotificationChannel);
+            Assert.Contains("\"ok\":true", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        using (var response = await client.PostAsync(
+            new Uri("/api/v1/notify/test", UriKind.Relative),
+            new StringContent("{\"channel\":\"SMTP\"}", Encoding.UTF8, "application/json")))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("smtp", backend.LastTestNotificationChannel);
+        }
+
+        backend.TestNotificationHandler = static channel => new ApiTestNotificationResponse(
+            false,
+            "One or more notification channels failed.",
+            [new ApiNotificationChannelResult(channel ?? "all", false, "boom")]);
+        using (var response = await client.PostAsync(
+            new Uri("/api/v1/notify/test", UriKind.Relative),
+            new StringContent("{\"channel\":\"webhook\"}", Encoding.UTF8, "application/json")))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("\"ok\":false", body, StringComparison.Ordinal);
+            Assert.Contains("\"error\":\"boom\"", body, StringComparison.Ordinal);
+        }
+
+        using (var response = await client.PostAsync(
+            new Uri("/api/v1/notify/test", UriKind.Relative),
+            new StringContent("{\"channel\":\"pager\"}", Encoding.UTF8, "application/json")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using (var response = await client.PostAsync(
+            new Uri("/api/v1/notify/test", UriKind.Relative),
+            new StringContent("{broken", Encoding.UTF8, "application/json")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Agents_endpoint_is_reserved_for_later_phase()
     {
         var backend = new FakeApiBackend();

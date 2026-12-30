@@ -43,7 +43,8 @@ public static class Program
             return CheckConfig(configPath ?? paths.ConfigFile);
         }
 
-        var host = new DaemonHost(paths, configPath);
+        using var balloonNotifier = OperatingSystem.IsWindows() ? new WindowsBalloonNotifier() : null;
+        using var host = new DaemonHost(paths, configPath, userNotifier: balloonNotifier);
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, eventArgs) =>
         {

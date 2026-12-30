@@ -22,6 +22,19 @@ public enum PolicyEventKind
 
 public static class PolicyEventKindExtensions
 {
+    public static IReadOnlyList<string> AllWireNames { get; } =
+    [
+        "power_lost",
+        "power_restored",
+        "battery_low",
+        "shutdown_scheduled",
+        "shutdown_cancelled",
+        "shutdown_started",
+        "ups_fault",
+        "self_test_started",
+        "self_test_finished",
+    ];
+
     public static string WireName(this PolicyEventKind kind) => kind switch
     {
         PolicyEventKind.PowerLost => "power_lost",
@@ -35,6 +48,20 @@ public static class PolicyEventKindExtensions
         PolicyEventKind.SelfTestFinished => "self_test_finished",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown policy event kind."),
     };
+
+    public static bool IsWireName(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        for (var i = 0; i < AllWireNames.Count; i++)
+        {
+            if (string.Equals(AllWireNames[i], value, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 public sealed record PolicyEvent(

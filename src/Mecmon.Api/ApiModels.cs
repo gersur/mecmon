@@ -123,6 +123,12 @@ public sealed record ApiCommandRequest(string? Id, int? Minutes);
 
 public sealed record ApiCommandResponse(string Id, string Status, string? Reason);
 
+public sealed record ApiTestNotificationRequest(string? Channel);
+
+public sealed record ApiNotificationChannelResult(string Channel, bool Success, string? Error);
+
+public sealed record ApiTestNotificationResponse(bool Ok, string? Error, ApiNotificationChannelResult[] Results);
+
 public sealed record ApiAgentInfo(string Id, string Host, string? Name, string? Fingerprint);
 
 public sealed record ApiAgentsResponse(ApiAgentInfo[] Agents);
@@ -256,6 +262,9 @@ public static class ApiMapping
 [JsonSerializable(typeof(ApiHistoryStatsResponse))]
 [JsonSerializable(typeof(ApiCommandRequest))]
 [JsonSerializable(typeof(ApiCommandResponse))]
+[JsonSerializable(typeof(ApiTestNotificationRequest))]
+[JsonSerializable(typeof(ApiNotificationChannelResult))]
+[JsonSerializable(typeof(ApiTestNotificationResponse))]
 [JsonSerializable(typeof(ApiEvent))]
 [JsonSerializable(typeof(ApiAgentsResponse))]
 [JsonSerializable(typeof(ApiAgentInfo))]

@@ -259,9 +259,30 @@ public sealed record MecmonConfig
             }
         }
 
-        if (notify.Events.Any(string.IsNullOrWhiteSpace))
+        if (notify.Webhook is not null)
         {
-            errors.Add("notify.events must not contain blank event names.");
+            if (string.IsNullOrWhiteSpace(notify.Webhook))
+            {
+                errors.Add("notify.webhook must not be blank when set.");
+            }
+            else if (!Uri.TryCreate(notify.Webhook, UriKind.Absolute, out var webhookUri) ||
+                     (webhookUri.Scheme != Uri.UriSchemeHttp && webhookUri.Scheme != Uri.UriSchemeHttps))
+            {
+                errors.Add("notify.webhook must be an absolute http or https URL.");
+            }
+        }
+
+        for (var i = 0; i < notify.Events.Length; i++)
+        {
+            var eventName = notify.Events[i];
+            if (string.IsNullOrWhiteSpace(eventName))
+            {
+                errors.Add("notify.events must not contain blank event names.");
+            }
+            else if (!PolicyEventKindExtensions.IsWireName(eventName))
+            {
+                errors.Add(FormattableString.Invariant($"notify.events contains unknown event '{eventName}'."));
+            }
         }
     }
 

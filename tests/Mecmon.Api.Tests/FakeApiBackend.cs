@@ -47,6 +47,10 @@ internal sealed class FakeApiBackend : IApiBackend
 
     public Func<ApiResolvedCommand, ApiCommandResponse>? CommandHandler { get; set; }
 
+    public Func<string?, ApiTestNotificationResponse>? TestNotificationHandler { get; set; }
+
+    public string? LastTestNotificationChannel { get; private set; }
+
     public DateTimeOffset? LastFrom { get; private set; }
 
     public DateTimeOffset? LastTo { get; private set; }
@@ -96,6 +100,13 @@ internal sealed class FakeApiBackend : IApiBackend
         ReceivedCommands.Add(command);
         var response = CommandHandler?.Invoke(command) ??
             new ApiCommandResponse(command.Id, "ok", null);
+        return Task.FromResult(response);
+    }
+
+    public Task<ApiTestNotificationResponse> SendTestNotificationAsync(string? channel, CancellationToken ct)
+    {
+        LastTestNotificationChannel = channel;
+        var response = TestNotificationHandler?.Invoke(channel) ?? new ApiTestNotificationResponse(true, null, []);
         return Task.FromResult(response);
     }
 

@@ -112,6 +112,11 @@ public static class ApiServer
             IApiBackend api,
             CancellationToken ct) => PostCommandAsync(context, api, ct));
 
+        app.MapPost("/api/v1/notify/test", static (
+            HttpContext context,
+            IApiBackend api,
+            CancellationToken ct) => PostTestNotificationAsync(context, api, ct));
+
         app.MapGet("/api/v1/agents", static () =>
             Results.Json(
                 new ApiAgentsResponse([]),
@@ -338,6 +343,53 @@ public static class ApiServer
             response,
             ApiJsonContext.Default.ApiCommandResponse,
             statusCode: statusCode);
+    }
+
+    private static async Task<IResult> PostTestNotificationAsync(
+        HttpContext context,
+        IApiBackend api,
+        CancellationToken ct)
+    {
+        string body;
+        using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8))
+        {
+            body = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+        }
+
+        ApiTestNotificationRequest? request = null;
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            try
+            {
+                request = JsonSerializer.Deserialize(
+                    body,
+                    ApiJsonContext.Default.ApiTestNotificationRequest);
+            }
+            catch (JsonException ex)
+            {
+                return Error(StatusCodes.Status400BadRequest, FormattableString.Invariant(
+                    $"Invalid notification request JSON: {ex.Message}"));
+            }
+        }
+
+        var channel = request?.Channel;
+        if (!string.IsNullOrWhiteSpace(channel))
+        {
+            channel = channel.Trim().ToLowerInvariant();
+            if (channel is not ("all" or "desktop" or "smtp" or "webhook"))
+            {
+                return Error(
+                    StatusCodes.Status400BadRequest,
+                    FormattableString.Invariant($"Unknown notification channel '{request?.Channel}'."));
+            }
+        }
+        else
+        {
+            channel = null;
+        }
+
+        var response = await api.SendTestNotificationAsync(channel, ct).ConfigureAwait(false);
+        return Results.Json(response, ApiJsonContext.Default.ApiTestNotificationResponse);
     }
 
     private static IResult Error(int statusCode, string message)

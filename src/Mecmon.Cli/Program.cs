@@ -103,6 +103,11 @@ public static class Program
                 return await EventsAsync(remainingArgs[1..], globals).ConfigureAwait(false);
             }
 
+            if (remainingArgs[0] == "notify")
+            {
+                return await NotifyAsync(remainingArgs[1..], globals).ConfigureAwait(false);
+            }
+
             Console.Error.WriteLine("Unknown command: {0}", remainingArgs[0]);
             PrintUsage();
             return 1;
@@ -753,6 +758,97 @@ public static class Program
         }
     }
 
+    private static async Task<int> NotifyAsync(string[] args, CliGlobalOptions globals)
+    {
+        if (args.Length == 0 || args[0] != "test")
+        {
+            Console.Error.WriteLine("Usage: mecmonctl notify test [--channel desktop|smtp|webhook|all] [--json]");
+            return 1;
+        }
+
+        string? channel = null;
+        var json = false;
+        for (var i = 1; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (arg == "--json")
+            {
+                json = true;
+                continue;
+            }
+
+            if (arg == "--channel")
+            {
+                if (i + 1 >= args.Length)
+                {
+                    Console.Error.WriteLine("Missing value for --channel");
+                    return 1;
+                }
+
+                channel = args[++i];
+                continue;
+            }
+
+            Console.Error.WriteLine("Unknown option: {0}", arg);
+            return 1;
+        }
+
+        var payload = JsonSerializer.Serialize(
+            new CliTestNotificationRequest(channel),
+            CliJsonContext.Default.CliTestNotificationRequest);
+        using var client = CreateClient(globals);
+        var result = await client.SendAsync(HttpMethod.Post, "/api/v1/notify/test", payload).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            Console.Error.WriteLine(CliErrors.Describe(result));
+            return 1;
+        }
+
+        if (json)
+        {
+            Console.WriteLine(result.Body);
+            return 0;
+        }
+
+        using var document = JsonDocument.Parse(result.Body);
+        var root = document.RootElement;
+        var ok = root.TryGetProperty("ok", out var okElement) && okElement.ValueKind == JsonValueKind.True;
+        if (root.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in results.EnumerateArray())
+            {
+                var name = StringProperty(item, "channel") ?? "notification";
+                var success = item.TryGetProperty("success", out var successElement) &&
+                    successElement.ValueKind == JsonValueKind.True;
+                var error = StringProperty(item, "error");
+                if (success)
+                {
+                    Console.WriteLine(FormattableString.Invariant($"{name}: ok"));
+                }
+                else
+                {
+                    Console.Error.WriteLine(error is null
+                        ? FormattableString.Invariant($"{name}: failed")
+                        : FormattableString.Invariant($"{name}: failed ({error})"));
+                }
+            }
+        }
+
+        if (!ok)
+        {
+            var error = StringProperty(root, "error");
+            if (error is not null)
+            {
+                Console.Error.WriteLine(error);
+            }
+
+            return 1;
+        }
+
+        Console.WriteLine("ok");
+        return 0;
+    }
+
     private static string FormatEvent(string data)
     {
         try
@@ -860,6 +956,7 @@ public static class Program
         Console.WriteLine("       mecmonctl command <id> [--minutes N] [--json]");
         Console.WriteLine("       mecmonctl shutdown [--ups] [--json]");
         Console.WriteLine("       mecmonctl events [--count N] [--json]");
+        Console.WriteLine("       mecmonctl notify test [--channel desktop|smtp|webhook|all] [--json]");
         Console.WriteLine("Global options: [--url url] [--socket path] [--token token] [--config path]");
     }
 }

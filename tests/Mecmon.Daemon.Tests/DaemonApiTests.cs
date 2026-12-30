@@ -124,6 +124,63 @@ public sealed class DaemonApiTests
     }
 
     [Fact]
+    public async Task Daemon_sends_test_notifications_and_notifies_on_policy_events()
+    {
+        var port = GetFreePort();
+        using var paths = new TempPaths();
+        WriteConfig(paths, port, httpEnabled: true, dryRun: true);
+        var notifier = new FakeUserNotifier();
+        using var host = new DaemonHost(
+            paths,
+            logWriter: new BufferWriter(),
+            systemPower: new FakeSystemPower(),
+            systemdNotifier: new FakeSystemdNotifier(),
+            userNotifier: notifier);
+        using var cts = new CancellationTokenSource();
+        var running = host.RunAsync(cts.Token);
+        using var client = CreateClient(port);
+
+        await WaitUntilAsync(async () =>
+        {
+            var body = await TryGetStringAsync(client, "/api/v1/status");
+            return body is not null &&
+                body.Contains("\"connected\":true", StringComparison.Ordinal) &&
+                body.Contains("\"sample\":{", StringComparison.Ordinal);
+        }, TimeSpan.FromSeconds(8));
+
+        using (var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/notify/test", UriKind.Relative)))
+        {
+            request.Content = new StringContent("{\"channel\":\"desktop\"}", Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(request, CancellationToken.None);
+            var body = await response.Content.ReadAsStringAsync(CancellationToken.None);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("\"ok\":true", body, StringComparison.Ordinal);
+            Assert.Contains("\"channel\":\"desktop\"", body, StringComparison.Ordinal);
+        }
+
+        await WaitUntilAsync(
+            () => Task.FromResult(notifier.Items.Any(item => item.EventKind == "test")),
+            TimeSpan.FromSeconds(5));
+
+        using (var response = await PostCommandAsync(client, "shutdown_os_and_ups"))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        await WaitUntilAsync(
+            () => Task.FromResult(notifier.Items.Any(item => item.EventKind == "shutdown_started")),
+            TimeSpan.FromSeconds(5));
+        var shutdownNotification = notifier.Items.First(item => item.EventKind == "shutdown_started");
+        Assert.Equal("mecmon: Shutdown started", shutdownNotification.Title);
+        Assert.Contains("dry-run", shutdownNotification.Message, StringComparison.Ordinal);
+        Assert.Equal(UserNotificationSeverity.Critical, shutdownNotification.Severity);
+
+        await cts.CancelAsync();
+        var exitCode = await running.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
     public async Task Daemon_can_enable_and_disable_http_listener_via_config_reload()
     {
         var port = GetFreePort();
@@ -296,6 +353,33 @@ public sealed class DaemonApiTests
             {
                 base.WriteLine(value);
             }
+        }
+    }
+
+    private sealed class FakeUserNotifier : IUserNotifier
+    {
+        private readonly object _gate = new();
+        private readonly List<UserNotification> _items = [];
+
+        public UserNotification[] Items
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _items];
+                }
+            }
+        }
+
+        public ValueTask NotifyAsync(UserNotification notification, CancellationToken ct = default)
+        {
+            lock (_gate)
+            {
+                _items.Add(notification);
+            }
+
+            return ValueTask.CompletedTask;
         }
     }
 

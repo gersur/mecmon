@@ -199,6 +199,23 @@ public sealed class ConfigTests
         Assert.Contains("notify.events", errors, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Notify_rejects_unknown_events_and_invalid_webhook_urls()
+    {
+        var exception = Assert.Throws<ConfigValidationException>(() => new MecmonConfig
+        {
+            Notify = new NotifyConfig
+            {
+                Events = ["not_a_real_event"],
+                Webhook = "ftp://example.com/hook",
+            },
+        }.Validate());
+
+        var errors = string.Join("; ", exception.Errors);
+        Assert.Contains("notify.events contains unknown event 'not_a_real_event'", errors, StringComparison.Ordinal);
+        Assert.Contains("notify.webhook must be an absolute http or https URL", errors, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

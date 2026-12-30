@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using Mecmon.Api;
 using Mecmon.Core;
+using Mecmon.Notify;
 using Mecmon.Platform;
 using Mecmon.Storage;
 using Mecmon.Transport;
@@ -18,6 +19,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     private readonly TextWriter _logWriter;
     private readonly ISystemPower _systemPower;
     private readonly ISystemdNotifier _systemdNotifier;
+    private readonly IUserNotifier? _externalUserNotifier;
     private readonly SemaphoreSlim _configGate = new(1, 1);
     private readonly SemaphoreSlim _apiGate = new(1, 1);
     private readonly ApiEventHub _eventHub = new();
@@ -30,6 +32,10 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     private HistoryWriter? _writer;
     private CancellationTokenSource? _writerCts;
     private Task? _writerTask;
+    private IUserNotifier? _userNotifier;
+    private NotificationService? _notifications;
+    private CancellationTokenSource? _notificationCts;
+    private Task? _notificationTask;
     private ApiHost? _apiHost;
     private DeviceSession? _activeSession;
     private SamplerState _samplerState = new(null, false, null);
@@ -44,7 +50,8 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         TimeProvider? timeProvider = null,
         TextWriter? logWriter = null,
         ISystemPower? systemPower = null,
-        ISystemdNotifier? systemdNotifier = null)
+        ISystemdNotifier? systemdNotifier = null,
+        IUserNotifier? userNotifier = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         _paths = paths;
@@ -53,6 +60,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         _logWriter = logWriter ?? Console.Out;
         _systemPower = systemPower ?? new PlatformSystemPower();
         _systemdNotifier = systemdNotifier ?? new SystemdNotifier();
+        _externalUserNotifier = userNotifier;
         _policyStatus = new PolicyStatusSnapshot(
             PolicyState.OnMains,
             _timeProvider.GetUtcNow(),
@@ -73,6 +81,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
         _logger = new MecmonLogger(_logWriter, LogLevel.Info, _timeProvider);
+        _userNotifier = _externalUserNotifier ?? new LoggingUserNotifier(message => _logger.Info(message));
         _stopping = false;
         try
         {
@@ -86,6 +95,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
                 .ConfigureAwait(false);
             _store = store;
             StartWriter();
+            StartNotifications();
 
             var ready = false;
             try
@@ -100,6 +110,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             {
                 _stopping = true;
                 await StopApiAsync(CancellationToken.None).ConfigureAwait(false);
+                await StopNotificationsAsync().ConfigureAwait(false);
                 await StopWriterAsync().ConfigureAwait(false);
                 _store = null;
                 if (ready)
@@ -316,6 +327,21 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         return ToApiCommandResponse(command.Id, result);
     }
 
+    public async Task<ApiTestNotificationResponse> SendTestNotificationAsync(string? channel, CancellationToken ct)
+    {
+        var notifications = _notifications ??
+            throw new InvalidOperationException("The notification service is not running.");
+        var result = await notifications.SendTestAsync(channel, ct).ConfigureAwait(false);
+        var results = new ApiNotificationChannelResult[result.Results.Length];
+        for (var i = 0; i < result.Results.Length; i++)
+        {
+            var item = result.Results[i];
+            results[i] = new ApiNotificationChannelResult(item.Channel, item.Success, item.Error);
+        }
+
+        return new ApiTestNotificationResponse(result.Success, result.Error, results);
+    }
+
     public IApiEventSubscription SubscribeEvents()
     {
         return _eventHub.Subscribe();
@@ -517,7 +543,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
 
             var update = policy.Observe(state);
             UpdatePolicyStatus(policy);
-            await ProcessPolicyUpdateAsync(update, session, ct).ConfigureAwait(false);
+            await ProcessPolicyUpdateAsync(update, session, state.Latest, ct).ConfigureAwait(false);
 
             if (policy.State == PolicyState.ShuttingDown && !policy.ShutdownCommitted)
             {
@@ -530,7 +556,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
                 {
                     var commit = policy.CommitShutdown();
                     UpdatePolicyStatus(policy);
-                    await ProcessPolicyUpdateAsync(commit, session, ct).ConfigureAwait(false);
+                    await ProcessPolicyUpdateAsync(commit, session, state.Latest, ct).ConfigureAwait(false);
                     shutdownCommitAt = null;
                 }
             }
@@ -554,11 +580,12 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     private async Task ProcessPolicyUpdateAsync(
         PolicyUpdate update,
         DeviceSession session,
+        UpsSnapshot? snapshot,
         CancellationToken ct)
     {
         for (var i = 0; i < update.Events.Count; i++)
         {
-            RecordPolicyEvent(update.Events[i]);
+            RecordPolicyEvent(update.Events[i], snapshot);
         }
 
         for (var i = 0; i < update.Actions.Count; i++)
@@ -576,12 +603,13 @@ public sealed class DaemonHost : IApiBackend, IDisposable
         }
     }
 
-    private void RecordPolicyEvent(PolicyEvent policyEvent)
+    private void RecordPolicyEvent(PolicyEvent policyEvent, UpsSnapshot? snapshot = null)
     {
         var detail = FormatEventDetail(policyEvent);
         LogPolicyEvent(policyEvent, detail);
         EnqueueEvent(policyEvent.Kind.WireName(), detail, policyEvent.Timestamp);
         _eventHub.Publish(ApiMapping.ToEvent(policyEvent));
+        _notifications?.Enqueue(policyEvent, snapshot);
     }
 
     private async Task<ApiCommandResponse> ExecuteManualShutdownAsync(
@@ -590,9 +618,10 @@ public sealed class DaemonHost : IApiBackend, IDisposable
     {
         var config = CurrentConfig;
         var now = _timeProvider.GetUtcNow();
+        var snapshot = GetLatestSnapshot();
         if (config.Shutdown.DryRun)
         {
-            RecordPolicyEvent(new PolicyEvent(PolicyEventKind.ShutdownStarted, now, "manual; dry-run"));
+            RecordPolicyEvent(new PolicyEvent(PolicyEventKind.ShutdownStarted, now, "manual; dry-run"), snapshot);
             _logger.Warning("Manual shutdown requested; dry-run mode: no UPS or OS action taken.");
             return new ApiCommandResponse("shutdown_os_and_ups", "ok", "dry-run");
         }
@@ -627,7 +656,7 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             _logger.Info("UPS output-off command accepted.");
         }
 
-        RecordPolicyEvent(new PolicyEvent(PolicyEventKind.ShutdownStarted, now, "manual"));
+        RecordPolicyEvent(new PolicyEvent(PolicyEventKind.ShutdownStarted, now, "manual"), snapshot);
         _logger.Warning("issuing OS shutdown (manual command).");
         var requested = await _systemPower.RequestShutdownAsync(ct).ConfigureAwait(false);
         if (!requested)
@@ -836,9 +865,19 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             _pendingDeviceRediscover = true;
         }
 
+        _notifications?.Configure(next.Notify);
+
         if (previous.Api != next.Api)
         {
             ScheduleApiRestart();
+        }
+    }
+
+    private UpsSnapshot? GetLatestSnapshot()
+    {
+        lock (_runtimeGate)
+        {
+            return _samplerState.Latest;
         }
     }
 
@@ -1037,6 +1076,53 @@ public sealed class DaemonHost : IApiBackend, IDisposable
             _writerCts = cts;
             _writerTask = task;
         }
+    }
+
+    private void StartNotifications()
+    {
+        var userNotifier = _userNotifier ?? throw new InvalidOperationException("User notifier is not initialized.");
+        var service = new NotificationService(
+            CurrentConfig.Notify,
+            userNotifier,
+            message => _logger.Info(message),
+            message => _logger.Warning(message),
+            _timeProvider);
+        var cts = new CancellationTokenSource();
+        _notifications = service;
+        _notificationCts = cts;
+        _notificationTask = service.RunAsync(cts.Token);
+    }
+
+    private async Task StopNotificationsAsync()
+    {
+        var cts = _notificationCts;
+        var task = _notificationTask;
+        var service = _notifications;
+        _notificationCts = null;
+        _notificationTask = null;
+        _notifications = null;
+        if (cts is null && service is null)
+        {
+            return;
+        }
+
+        if (cts is not null)
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+        }
+
+        if (task is not null)
+        {
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        cts?.Dispose();
     }
 
     private async Task ReplaceWriterAsync()

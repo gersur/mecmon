@@ -89,6 +89,33 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task Notify_test_command_sends_channel_and_reports_results()
+    {
+        var backend = new FakeApiBackend
+        {
+            TestNotificationHandler = static channel => new ApiTestNotificationResponse(
+                true,
+                null,
+                [new ApiNotificationChannelResult(channel ?? "all", true, null)]),
+        };
+        await using var server = await TestApiServer.StartAsync(backend);
+
+        var ok = await RunCliAsync(["notify", "test", "--channel", "smtp", "--url", server.Url]);
+        Assert.Equal(0, ok.Code);
+        Assert.Equal("smtp", backend.LastTestNotificationChannel);
+        Assert.Contains("smtp: ok", ok.Output, StringComparison.Ordinal);
+        Assert.Contains("ok", ok.Output, StringComparison.Ordinal);
+
+        backend.TestNotificationHandler = static channel => new ApiTestNotificationResponse(
+            false,
+            "One or more notification channels failed.",
+            [new ApiNotificationChannelResult(channel ?? "all", false, "connection refused")]);
+        var failed = await RunCliAsync(["notify", "test", "--channel", "smtp", "--url", server.Url]);
+        Assert.Equal(1, failed.Code);
+        Assert.Contains("connection refused", failed.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Bearer_token_is_sent_from_option()
     {
         var backend = new FakeApiBackend();

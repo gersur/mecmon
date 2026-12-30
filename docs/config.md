@@ -111,13 +111,26 @@ short delay.
 
 ## `notify`
 
-- `notify.desktop`: default true.
+- `notify.desktop`: default true. The daemon shows a native tray balloon on Windows
+  (`Shell_NotifyIcon`, AOT-safe Win32); on headless Linux the daemon logs the notification.
+  The Avalonia desktop head (phase 9) supplies the same `IUserNotifier` seam in-process.
 - `notify.smtp`: `null` or `{ host, port=587, useTls=true, username, password, from,
-  to[] }`.
-- `notify.webhook`: optional URL.
-- `notify.events`: optional list of event names to notify on; blank names are rejected.
+  to[] }`. Mail is sent with MailKit. With `useTls=true`, port 465 uses implicit TLS and
+  other ports use STARTTLS; `useTls=false` sends plaintext. Authentication is attempted
+  only when `username` is non-blank.
+- `notify.webhook`: optional absolute `http`/`https` URL. Each notification posts JSON
+  (`timestamp`, `event`, `title`, `message`, `host`, optional `detail`, `durationSeconds`,
+  `statusTokens`, `inputVoltage`, `outputVoltage`, `loadPercent`, `batteryVoltage`); a
+  non-2xx response is logged as a delivery failure.
+- `notify.events`: optional filter of wire event names. An empty list notifies on all
+  events. Recognised names: `power_lost`, `power_restored`, `battery_low`,
+  `shutdown_scheduled`, `shutdown_cancelled`, `shutdown_started`, `ups_fault`,
+  `self_test_started`, `self_test_finished`. Blank or unknown names are rejected.
 
-Delivery is wired in phase 8.
+Notifications are queued and delivered off the sampling loop; channel failures are logged
+and do not stop monitoring. Changes to `notify.*` apply on config reload to subsequent
+events. Use `mecmonctl notify test [--channel desktop|smtp|webhook|all]` or
+`POST /api/v1/notify/test` to send a test notification (`docs/api.md`).
 
 ## `agent`
 

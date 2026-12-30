@@ -174,6 +174,8 @@ public interface IApiBackend
 
     Task<ApiCommandResponse> ExecuteCommandAsync(ApiResolvedCommand command, CancellationToken ct);
 
+    Task<ApiTestNotificationResponse> SendTestNotificationAsync(string? channel, CancellationToken ct);
+
     IApiEventSubscription SubscribeEvents();
 }
 

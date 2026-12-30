@@ -385,8 +385,11 @@ internal static class CliErrors
 
 internal sealed record CliCommandRequest(string? Id, int? Minutes);
 
+internal sealed record CliTestNotificationRequest(string? Channel);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(CliCommandRequest))]
+[JsonSerializable(typeof(CliTestNotificationRequest))]
 internal sealed partial class CliJsonContext : JsonSerializerContext
 {
 }

@@ -9,7 +9,7 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–7 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+**Phase 1–8 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
 `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
 factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
 decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
@@ -29,17 +29,21 @@ device support, systemd unit (`Type=notify`) and udev rule. API layer (`Mecmon.A
 `DaemonHost`: status/device/events/history/config/commands, manual `shutdown_os_and_ups`,
 background history writer, serialized SQLite access, dynamic API listener reload, Unix
 socket + optional HTTP. `mecmonctl`: status, device info/probe, history stats/query/forecast,
-config get/set, command, shutdown, events (`docs/api.md`).
+config get/set, command, shutdown, events (`docs/api.md`). Notifications (`Mecmon.Notify`):
+queued/filtered `NotificationService`, MailKit SMTP (`SmtpEmailSender`), webhook JSON
+(`WebhookNotificationSender`), message formatter, `IUserNotifier` seam, Windows Win32
+`Shell_NotifyIcon` tray balloon (`WindowsBalloonNotifier`), daemon event dispatch +
+config hot reload, `POST /api/v1/notify/test` and `mecmonctl notify test`.
 
-Next: **phase 8** — notifications (tray balloon + SMTP). Remaining phase-1 placeholders:
-Agent `Program.cs` and the UI hello views.
+Next: **phase 9** — Avalonia UI (shared views + desktop head + browser head). Remaining
+phase-1 placeholders: Agent `Program.cs` and the UI hello views.
 
 ## Build & test
 
 | Command | Notes |
 |---|---|
 | `dotnet build Mecmon.slnx -warnaserror` | any OS; warnings (incl. IL2xxx/IL3xxx) are errors |
-| `dotnet test Mecmon.slnx` | xunit suites (6 test projects) |
+| `dotnet test Mecmon.slnx` | xunit suites (7 test projects) |
 | `dotnet test Mecmon.slnx --collect:"XPlat Code Coverage"` | coverage via coverlet.collector |
 | `dotnet format Mecmon.slnx --verify-no-changes` | CI gate (whitespace, style analyzers, analyzers) |
 | `dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true` | needs `clang` + `zlib1g-dev` on Linux (`libicu76` at runtime); for `linux-arm64` add `-p:ObjCopyName=aarch64-linux-gnu-objcopy` and `gcc-aarch64-linux-gnu` |
@@ -50,7 +54,7 @@ WSL Debian on this PC is ready for the Linux gate: SDK 11.0.101 in
 `Mecmon.Ui.Browser` is scaffolded; a real Wasm bundle needs the `wasm-tools` workload
 (unverified — phase 9).
 
-Toolchain: .NET 11 SDK 11.0.101 (`net11.0`), Avalonia 12.2.2, xunit 2.9.3.
+Toolchain: .NET 11 SDK 11.0.101 (`net11.0`), Avalonia 12.2.2, MailKit 5.2.1, xunit 2.9.3.
 
 ## Docs map
 
