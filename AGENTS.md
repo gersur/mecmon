@@ -9,24 +9,28 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–3 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+**Phase 1–4 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
 `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
 factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
 decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
 `mecmonctl device probe` (live read verified on Windows, Q1 only). `DriverRegistry.Default`
 lives in `src/Mecmon.Drivers/` (composition root) to avoid a Core↔driver project cycle.
+Policy state machine (`ShutdownPolicy`, options, events/actions) with fake-clock tests:
+grace timer, battery-low timer, mandatory self-test guard, explicit `CommitShutdown` →
+ordered UPS output-off then OS shutdown actions, `dryRun` emits no actions, stale samples
+ignored but deadlines still expire.
 
-Next: **phase 4** — policy state machine (grace timer, battery-low, self-test guard,
-stay-off, `dryRun`, events) with fake-clock tests. Remaining phase-1 placeholders:
-`Mecmon.Api/SpikeApi.cs`, `Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`,
-Agent `Program.cs` and the UI hello views.
+Next: **phase 5** — storage + retention + forecast (`SQLite` schema, retention enforcement,
+`mecmonctl history forecast`). Remaining phase-1 placeholders: `Mecmon.Api/SpikeApi.cs`,
+`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Agent `Program.cs` and the UI
+hello views.
 
 ## Build & test
 
 | Command | Notes |
 |---|---|
 | `dotnet build Mecmon.slnx -warnaserror` | any OS; warnings (incl. IL2xxx/IL3xxx) are errors |
-| `dotnet test Mecmon.slnx` | xunit suites (4 test projects) |
+| `dotnet test Mecmon.slnx` | xunit suites (5 test projects) |
 | `dotnet test Mecmon.slnx --collect:"XPlat Code Coverage"` | coverage via coverlet.collector |
 | `dotnet format Mecmon.slnx --verify-no-changes` | CI gate (whitespace, style analyzers, analyzers) |
 | `dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true` | needs `clang` + `zlib1g-dev` on Linux (`libicu76` at runtime); for `linux-arm64` add `-p:ObjCopyName=aarch64-linux-gnu-objcopy` and `gcc-aarch64-linux-gnu` |

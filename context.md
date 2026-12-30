@@ -6,13 +6,14 @@ file is the index and the "what you need to know before touching code" sheet.
 
 ## 0. TL;DR
 
-- **Phase 1–3 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
+- **Phase 1–4 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
   `Directory.Build.props`, `Directory.Packages.props`), all `src/` + `tests/` projects,
   `packaging/`, `.github/workflows/{ci,release}.yml`, the NativeAOT spike gate (verified
-  locally and CI green), the driver layer + `mec0003` driver with conformance tests, and
+  locally and CI green), the driver layer + `mec0003` driver with conformance tests,
   the transports (Windows HID, Linux usbfs, Fake), pacing decorator, device discovery +
-  probe, sampler and `mecmonctl device probe`. Windows live read verified (Q1 only).
-  Next task: **phase 4 — policy state machine** (`docs/PLAN.md` §13).
+  probe, sampler and `mecmonctl device probe` (Windows live read verified, Q1 only), and
+  the policy state machine with fake-clock tests.
+  Next task: **phase 5 — storage + retention + forecast** (`docs/PLAN.md` §13).
 - Scope: a rewrite of **UPSmart** (IDBK) for UPSes with the **MEC0003** USB bridge — Windows
   desktop app + headless Linux daemon + multi-host shutdown agent.
 - Target: **.NET 11 (`net11.0`, SDK 11.0.101)**, Avalonia UI, **NativeAOT on Linux**, self-contained
@@ -131,7 +132,16 @@ the UPS has no "cut when load drops" command.
 4. **Wake-up `0x0a`** — claimed by `gcups-rs` (CLI `wakeup`); untested. `I` (`0x0c`) returns a model
    string (`# 2000VA`) on GreenCell vs firmware (`# V3.8`) here.
 
-## 5. Next step — phase 4 (start here in VS Code)
+## 5. Next step — phase 5 (start here in VS Code)
+
+Phase 4 gate passed locally: `ShutdownPolicy` (Core) with `ShutdownPolicyOptions`
+(`onBatteryGraceSeconds=120`, `onBatteryLowSeconds=0`, `dryRun`, `upsOutput=off|stayOff`,
+`upsOutputDelayMinutes=3`), `PolicyState` (`OnMains`/`OnBattery`/`ShuttingDown`),
+`PolicyEvent`/`PolicyAction`/`PolicyUpdate` and fake-clock tests. `Observe` consumes fresh
+snapshots (stale samples are ignored; deadlines still expire via `Tick`/`Observe`), the
+self-test guard suppresses `utility_fail`/`battery_low` while `SelfTest` is set, battery-low
+timer picks the earlier deadline, `CommitShutdown` emits ordered `UpsOutputOff` (`S` delay)
+then `OsShutdown` actions; mains restore before commit cancels, `dryRun` emits no actions.
 
 Phase 3 gate passed locally: Windows HID (`hid.dll`) / Linux usbfs (`ioctl`) / Fake
 transports, `PacedTransport` (≥ 500 ms, single-flight, `TimeProvider`), `DeviceDiscovery`
@@ -139,8 +149,8 @@ transports, `PacedTransport` (≥ 500 ms, single-flight, `TimeProvider`), `Devic
 synthesized) and `mecmonctl device probe`; Windows live read verified (236 V in / 235 V out,
 53 %, 49.8 Hz, 13.6 V batt, 29 °C, firmware V3.8, Q1 only — UPSmart stopped first).
 Linux tests and CLI NativeAOT publish verified in WSL; Linux usbfs on the Pi still to test
-on real hardware. Next: phase 4 policy state machine (grace timer, battery low, self-test
-guard, stay-off, `dryRun`, events) with fake-clock tests.
+on real hardware. Next: phase 5 storage + retention + forecast (SQLite schema, 50 MiB cap,
+`mecmonctl history forecast`).
 
 Phase 1 gate passed locally: Linux/WSL `dotnet build -warnaserror` (0 warnings),
 `dotnet test`, `dotnet format --verify-no-changes`, and `dotnet publish -r linux-x64
