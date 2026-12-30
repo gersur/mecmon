@@ -2,5 +2,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/Mecmon.Api/Mecmon.Api.csproj" />
+    <ProjectReference Include="../../src/Mecmon.Cli/Mecmon.Cli.csproj" />
   </ItemGroup>
 </Project>

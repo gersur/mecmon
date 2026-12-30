@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net;
 using System.Net.Sockets;
+using Mecmon.Api;
 using Mecmon.Core;
 using Mecmon.Platform;
 using Mecmon.Storage;
@@ -8,7 +10,7 @@ using Mecmon.Transport;
 
 namespace Mecmon.Daemon;
 
-public sealed class DaemonHost
+public sealed class DaemonHost : IApiBackend, IDisposable
 {
     private readonly IPaths _paths;
     private readonly string _configPath;
@@ -16,12 +18,25 @@ public sealed class DaemonHost
     private readonly TextWriter _logWriter;
     private readonly ISystemPower _systemPower;
     private readonly ISystemdNotifier _systemdNotifier;
+    private readonly SemaphoreSlim _configGate = new(1, 1);
+    private readonly SemaphoreSlim _apiGate = new(1, 1);
+    private readonly ApiEventHub _eventHub = new();
+    private readonly object _runtimeGate = new();
+    private readonly object _writerGate = new();
     private MecmonLogger _logger = null!;
     private MecmonConfig _config = new();
     private string? _lastConfigText;
     private HistoryStore? _store;
     private HistoryWriter? _writer;
+    private CancellationTokenSource? _writerCts;
+    private Task? _writerTask;
+    private ApiHost? _apiHost;
+    private DeviceSession? _activeSession;
+    private SamplerState _samplerState = new(null, false, null);
+    private PolicyStatusSnapshot _policyStatus;
     private bool _waitingForDeviceLogged;
+    private volatile bool _pendingDeviceRediscover;
+    private volatile bool _stopping;
 
     public DaemonHost(
         IPaths paths,
@@ -38,11 +53,18 @@ public sealed class DaemonHost
         _logWriter = logWriter ?? Console.Out;
         _systemPower = systemPower ?? new PlatformSystemPower();
         _systemdNotifier = systemdNotifier ?? new SystemdNotifier();
+        _policyStatus = new PolicyStatusSnapshot(
+            PolicyState.OnMains,
+            _timeProvider.GetUtcNow(),
+            null,
+            null,
+            null,
+            false);
     }
 
     public string ConfigPath => _configPath;
 
-    public MecmonConfig CurrentConfig => _config;
+    public MecmonConfig CurrentConfig => Volatile.Read(ref _config);
 
     [SuppressMessage(
         "Design",
@@ -51,6 +73,7 @@ public sealed class DaemonHost
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
         _logger = new MecmonLogger(_logWriter, LogLevel.Info, _timeProvider);
+        _stopping = false;
         try
         {
             LoadInitialConfig();
@@ -62,11 +85,12 @@ public sealed class DaemonHost
             await using var store = await HistoryStore.OpenAsync(_paths.DatabaseFile, _timeProvider, ct)
                 .ConfigureAwait(false);
             _store = store;
-            _writer = CreateWriter();
+            StartWriter();
 
             var ready = false;
             try
             {
+                await StartApiAsync(CurrentConfig, ct).ConfigureAwait(false);
                 await TryNotifyAsync(_systemdNotifier.NotifyReadyAsync, "READY=1", ct).ConfigureAwait(false);
                 ready = true;
                 await RunLoopAsync(ct).ConfigureAwait(false);
@@ -74,7 +98,10 @@ public sealed class DaemonHost
             }
             finally
             {
-                await DisposeWriterAsync().ConfigureAwait(false);
+                _stopping = true;
+                await StopApiAsync(CancellationToken.None).ConfigureAwait(false);
+                await StopWriterAsync().ConfigureAwait(false);
+                _store = null;
                 if (ready)
                 {
                     await TryNotifyAsync(_systemdNotifier.NotifyStoppingAsync, "STOPPING=1", CancellationToken.None)
@@ -103,6 +130,201 @@ public sealed class DaemonHost
             _logger.Error(FormattableString.Invariant($"Fatal error: {ex}"));
             return 1;
         }
+    }
+
+    public ApiStatusResponse GetStatus()
+    {
+        DeviceSession? session;
+        SamplerState sampler;
+        PolicyStatusSnapshot policy;
+        lock (_runtimeGate)
+        {
+            session = _activeSession;
+            sampler = _samplerState;
+            policy = _policyStatus;
+        }
+
+        ApiDeviceInfo? device = null;
+        if (session is not null)
+        {
+            try
+            {
+                device = ApiMapping.ToDeviceInfo(session);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        var connected = session is not null;
+        var sample = connected && sampler.Latest is { } latest
+            ? ApiMapping.ToSnapshot(latest)
+            : null;
+        return new ApiStatusResponse(
+            _timeProvider.GetUtcNow(),
+            connected,
+            device,
+            sample,
+            sampler.IsStale,
+            sampler.LastError,
+            new ApiPolicyStatus(
+                ApiMapping.PolicyStateName(policy.State),
+                policy.StateSince,
+                policy.OutageStartedAt,
+                policy.ShutdownDeadline,
+                policy.ShutdownScheduledAt,
+                policy.ShutdownCommitted));
+    }
+
+    public MecmonConfig GetConfig()
+    {
+        return CurrentConfig;
+    }
+
+    public async Task<MecmonConfig> UpdateConfigAsync(MecmonConfig config, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        config.Validate();
+        var text = ConfigJson.Serialize(config);
+        var directory = Path.GetDirectoryName(_configPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            _ = Directory.CreateDirectory(directory);
+        }
+
+        UnixFileMode? existingMode = null;
+        if (!OperatingSystem.IsWindows() && File.Exists(_configPath))
+        {
+            try
+            {
+                existingMode = File.GetUnixFileMode(_configPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        var tempPath = FormattableString.Invariant($"{_configPath}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, text, ct).ConfigureAwait(false);
+            if (existingMode is { } mode && !OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(tempPath, mode);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            File.Move(tempPath, _configPath, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        await _configGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var previous = CurrentConfig;
+            _lastConfigText = text;
+            Volatile.Write(ref _config, config);
+            await ApplyConfigChangeAsync(previous, config).ConfigureAwait(false);
+        }
+        finally
+        {
+            _configGate.Release();
+        }
+
+        return config;
+    }
+
+    public async Task<ApiHistoryResponse> QueryHistoryAsync(
+        DateTimeOffset fromTime,
+        DateTimeOffset toTime,
+        TimeSpan? stepInterval,
+        CancellationToken ct)
+    {
+        var store = _store ?? throw new InvalidOperationException("The history store is not open.");
+        var samples = await store.QuerySamplesAsync(fromTime, toTime, ct).ConfigureAwait(false);
+        var aggregated = HistoryAggregation.Aggregate(samples, stepInterval);
+        return new ApiHistoryResponse(fromTime, toTime, stepInterval?.TotalSeconds, aggregated);
+    }
+
+    public async Task<ApiHistoryStatsResponse> GetHistoryStatsAsync(CancellationToken ct)
+    {
+        var store = _store ?? throw new InvalidOperationException("The history store is not open.");
+        var config = CurrentConfig;
+        var stats = await store.GetStatsAsync(ct).ConfigureAwait(false);
+        var forecast = HistoryForecast.Compute(
+            TimeSpan.FromSeconds(config.Device.SampleIntervalSeconds),
+            config.History);
+        return new ApiHistoryStatsResponse(
+            config.History.Enabled,
+            forecast.SampleInterval.TotalSeconds,
+            forecast.BytesPerRow,
+            forecast.RowsPerDay,
+            forecast.DataBytesPerDay,
+            forecast.MaxDays,
+            forecast.MaxSizeMb,
+            forecast.ConfiguredRetentionDays,
+            forecast.EffectiveRetentionDays,
+            stats.CurrentSizeBytes,
+            stats.SampleCount,
+            stats.OldestSample,
+            stats.NewestSample,
+            stats.EventCount);
+    }
+
+    public async Task<ApiCommandResponse> ExecuteCommandAsync(ApiResolvedCommand command, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        DeviceSession? session;
+        lock (_runtimeGate)
+        {
+            session = _activeSession;
+        }
+
+        if (session is null)
+        {
+            return new ApiCommandResponse(command.Id, "unavailable", "No UPS device is connected.");
+        }
+
+        if (command.ShutdownOsAndUps)
+        {
+            return await ExecuteManualShutdownAsync(session, ct).ConfigureAwait(false);
+        }
+
+        if (command.Command is not { } upsCommand)
+        {
+            return new ApiCommandResponse(command.Id, "failed", "Command has no UPS operation.");
+        }
+
+        var result = await ExecuteDriverCommandAsync(session.Driver, upsCommand, ct).ConfigureAwait(false);
+        return ToApiCommandResponse(command.Id, result);
+    }
+
+    public IApiEventSubscription SubscribeEvents()
+    {
+        return _eventHub.Subscribe();
+    }
+
+    public void Dispose()
+    {
+        _configGate.Dispose();
+        _apiGate.Dispose();
     }
 
     private void LoadInitialConfig()
@@ -137,28 +359,45 @@ public sealed class DaemonHost
         while (!ct.IsCancellationRequested)
         {
             _ = await ReloadConfigIfNeededAsync().ConfigureAwait(false);
+            _pendingDeviceRediscover = false;
             var session = await DiscoverSingleAsync(ct).ConfigureAwait(false);
             if (session is null)
             {
                 if (!_waitingForDeviceLogged)
                 {
                     _logger.Info(FormattableString.Invariant(
-                        $"No supported UPS found; retrying every {_config.Device.DiscoveryIntervalSeconds} s."));
+                        $"No supported UPS found; retrying every {CurrentConfig.Device.DiscoveryIntervalSeconds} s."));
                     _waitingForDeviceLogged = true;
                 }
 
-                await DelayAsync(TimeSpan.FromSeconds(_config.Device.DiscoveryIntervalSeconds), ct)
+                await DelayAsync(TimeSpan.FromSeconds(CurrentConfig.Device.DiscoveryIntervalSeconds), ct)
                     .ConfigureAwait(false);
                 continue;
             }
 
             _waitingForDeviceLogged = false;
+            _pendingDeviceRediscover = false;
+            lock (_runtimeGate)
+            {
+                _activeSession = session;
+                _samplerState = new SamplerState(null, false, null);
+            }
+
             try
             {
                 await MonitorSessionAsync(session, ct).ConfigureAwait(false);
             }
             finally
             {
+                lock (_runtimeGate)
+                {
+                    if (ReferenceEquals(_activeSession, session))
+                    {
+                        _activeSession = null;
+                        _samplerState = new SamplerState(null, false, null);
+                    }
+                }
+
                 await session.DisposeAsync().ConfigureAwait(false);
             }
         }
@@ -166,7 +405,7 @@ public sealed class DaemonHost
 
     private async Task<DeviceSession?> DiscoverSingleAsync(CancellationToken ct)
     {
-        var deviceConfig = _config.Device;
+        var deviceConfig = CurrentConfig.Device;
         IDeviceEnumerator enumerator;
         ITransportFactory transportFactory;
         switch (deviceConfig.Transport)
@@ -214,17 +453,19 @@ public sealed class DaemonHost
 
     private async Task MonitorSessionAsync(DeviceSession session, CancellationToken ct)
     {
+        var initialConfig = CurrentConfig;
         var sampler = new UpsSampler(
             session.Driver,
-            TimeSpan.FromSeconds(_config.Device.SampleIntervalSeconds),
+            TimeSpan.FromSeconds(initialConfig.Device.SampleIntervalSeconds),
             _timeProvider);
         var policy = new ShutdownPolicy(
-            _config.Shutdown,
+            initialConfig.Shutdown,
             session.Driver.Capabilities.OutputOffDelays,
             _timeProvider);
+        UpdatePolicyStatus(policy);
 
         _logger.Info(FormattableString.Invariant(
-            $"Monitoring UPS {session.Device.Path} with driver '{session.Factory.DriverId}' (sample every {_config.Device.SampleIntervalSeconds} s)."));
+            $"Monitoring UPS {session.Device.Path} with driver '{session.Factory.DriverId}' (sample every {initialConfig.Device.SampleIntervalSeconds} s)."));
 
         DateTimeOffset? shutdownCommitAt = null;
         var stalePolls = 0;
@@ -232,27 +473,35 @@ public sealed class DaemonHost
         while (!ct.IsCancellationRequested)
         {
             var deviceChanged = await ReloadConfigIfNeededAsync().ConfigureAwait(false);
-            if (deviceChanged)
+            if (deviceChanged || _pendingDeviceRediscover)
             {
+                _pendingDeviceRediscover = false;
                 _logger.Info("Device configuration changed; rediscovering UPS.");
                 return;
             }
 
-            if (policy.State == PolicyState.OnMains && policy.Options != _config.Shutdown)
+            var config = CurrentConfig;
+            if (policy.State == PolicyState.OnMains && policy.Options != config.Shutdown)
             {
                 policy = new ShutdownPolicy(
-                    _config.Shutdown,
+                    config.Shutdown,
                     session.Driver.Capabilities.OutputOffDelays,
                     _timeProvider);
                 shutdownCommitAt = null;
+                UpdatePolicyStatus(policy);
                 _logger.Info("Shutdown policy configuration applied.");
             }
 
             var state = await sampler.PollOnceAsync(ct).ConfigureAwait(false);
+            lock (_runtimeGate)
+            {
+                _samplerState = state;
+            }
+
             var now = _timeProvider.GetUtcNow();
             if (!state.IsStale && state.Latest is { } latest)
             {
-                _writer?.Enqueue(latest);
+                EnqueueSample(latest);
                 stalePolls = 0;
                 _logger.Debug(FormattableString.Invariant(
                     $"sample: in={latest.InputVoltage:F1}V out={latest.OutputVoltage:F1}V load={latest.LoadPercent}% batt={latest.BatteryVoltage:F1}V status={string.Join(' ', latest.StatusTokens)}"));
@@ -267,18 +516,20 @@ public sealed class DaemonHost
             }
 
             var update = policy.Observe(state);
+            UpdatePolicyStatus(policy);
             await ProcessPolicyUpdateAsync(update, session, ct).ConfigureAwait(false);
 
             if (policy.State == PolicyState.ShuttingDown && !policy.ShutdownCommitted)
             {
                 if (shutdownCommitAt is null)
                 {
-                    shutdownCommitAt = now + TimeSpan.FromSeconds(_config.Device.SampleIntervalSeconds);
+                    shutdownCommitAt = now + TimeSpan.FromSeconds(CurrentConfig.Device.SampleIntervalSeconds);
                     _logger.Warning("Shutdown is scheduled; waiting for the next sample before issuing it.");
                 }
                 else if (now >= shutdownCommitAt)
                 {
                     var commit = policy.CommitShutdown();
+                    UpdatePolicyStatus(policy);
                     await ProcessPolicyUpdateAsync(commit, session, ct).ConfigureAwait(false);
                     shutdownCommitAt = null;
                 }
@@ -288,13 +539,15 @@ public sealed class DaemonHost
                 shutdownCommitAt = null;
             }
 
-            if (policy.State == PolicyState.OnMains && stalePolls >= Math.Max(3, _config.Device.DiscoveryIntervalSeconds))
+            if (policy.State == PolicyState.OnMains &&
+                stalePolls >= Math.Max(3, CurrentConfig.Device.DiscoveryIntervalSeconds))
             {
                 _logger.Warning("UPS is no longer responding; rediscovering.");
                 return;
             }
 
-            await DelayAsync(TimeSpan.FromSeconds(_config.Device.SampleIntervalSeconds), ct).ConfigureAwait(false);
+            await DelayAsync(TimeSpan.FromSeconds(CurrentConfig.Device.SampleIntervalSeconds), ct)
+                .ConfigureAwait(false);
         }
     }
 
@@ -305,10 +558,7 @@ public sealed class DaemonHost
     {
         for (var i = 0; i < update.Events.Count; i++)
         {
-            var policyEvent = update.Events[i];
-            var detail = FormatEventDetail(policyEvent);
-            LogPolicyEvent(policyEvent, detail);
-            _writer?.EnqueueEvent(policyEvent.Kind.WireName(), detail, policyEvent.Timestamp);
+            RecordPolicyEvent(update.Events[i]);
         }
 
         for (var i = 0; i < update.Actions.Count; i++)
@@ -326,6 +576,124 @@ public sealed class DaemonHost
         }
     }
 
+    private void RecordPolicyEvent(PolicyEvent policyEvent)
+    {
+        var detail = FormatEventDetail(policyEvent);
+        LogPolicyEvent(policyEvent, detail);
+        EnqueueEvent(policyEvent.Kind.WireName(), detail, policyEvent.Timestamp);
+        _eventHub.Publish(ApiMapping.ToEvent(policyEvent));
+    }
+
+    private async Task<ApiCommandResponse> ExecuteManualShutdownAsync(
+        DeviceSession session,
+        CancellationToken ct)
+    {
+        var config = CurrentConfig;
+        var now = _timeProvider.GetUtcNow();
+        if (config.Shutdown.DryRun)
+        {
+            RecordPolicyEvent(new PolicyEvent(PolicyEventKind.ShutdownStarted, now, "manual; dry-run"));
+            _logger.Warning("Manual shutdown requested; dry-run mode: no UPS or OS action taken.");
+            return new ApiCommandResponse("shutdown_os_and_ups", "ok", "dry-run");
+        }
+
+        if (config.Shutdown.UpsOutput == UpsOutputMode.StayOff)
+        {
+            var delay = FindOutputDelay(
+                session.Driver.Capabilities.OutputOffDelays,
+                config.Shutdown.UpsOutputDelayMinutes);
+            if (delay is null)
+            {
+                var missing = FormattableString.Invariant(
+                    $"No output-off delay option matches {config.Shutdown.UpsOutputDelayMinutes} minute(s).");
+                _logger.Error(FormattableString.Invariant($"Manual shutdown failed: {missing}"));
+                return new ApiCommandResponse("shutdown_os_and_ups", "failed", missing);
+            }
+
+            _logger.Warning(FormattableString.Invariant(
+                $"sending UPS output-off command (delay {delay.Id}) for manual shutdown."));
+            var result = await ExecuteDriverCommandAsync(
+                session.Driver,
+                UpsCommand.OutputOffAfter(delay),
+                ct).ConfigureAwait(false);
+            if (result.Status != CommandResultStatus.Ok)
+            {
+                var response = ToApiCommandResponse("shutdown_os_and_ups", result);
+                _logger.Error(FormattableString.Invariant(
+                    $"Manual shutdown UPS command failed: {response.Status}: {response.Reason}"));
+                return response;
+            }
+
+            _logger.Info("UPS output-off command accepted.");
+        }
+
+        RecordPolicyEvent(new PolicyEvent(PolicyEventKind.ShutdownStarted, now, "manual"));
+        _logger.Warning("issuing OS shutdown (manual command).");
+        var requested = await _systemPower.RequestShutdownAsync(ct).ConfigureAwait(false);
+        if (!requested)
+        {
+            _logger.Error("OS shutdown request failed.");
+            return new ApiCommandResponse("shutdown_os_and_ups", "failed", "OS shutdown request failed.");
+        }
+
+        _logger.Info("OS shutdown requested.");
+        return new ApiCommandResponse("shutdown_os_and_ups", "ok", null);
+    }
+
+    private static async Task<CommandResult> ExecuteDriverCommandAsync(
+        IUpsDriver driver,
+        UpsCommand command,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await driver.ExecuteAsync(command, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (
+            ex is UpsTransportException or
+            UpsProtocolException or
+            NotSupportedException or
+            IOException or
+            InvalidOperationException or
+            ObjectDisposedException)
+        {
+            return CommandResult.Failed(ex.Message);
+        }
+    }
+
+    private static ApiCommandResponse ToApiCommandResponse(string id, CommandResult result)
+    {
+        var status = result.Status switch
+        {
+            CommandResultStatus.Ok => "ok",
+            CommandResultStatus.NotSupported => "notSupported",
+            CommandResultStatus.Failed => "failed",
+            _ => "failed",
+        };
+
+        var reason = string.IsNullOrWhiteSpace(result.Reason) ? null : result.Reason;
+        return new ApiCommandResponse(id, status, reason);
+    }
+
+    private static DelayOption? FindOutputDelay(IReadOnlyList<DelayOption> delays, int minutes)
+    {
+        var wanted = TimeSpan.FromMinutes(minutes);
+        for (var i = 0; i < delays.Count; i++)
+        {
+            var delay = delays[i];
+            if (delay is not null && delay.Delay == wanted)
+            {
+                return delay;
+            }
+        }
+
+        return null;
+    }
+
     private async Task ExecuteUpsOutputOffAsync(
         PolicyAction action,
         DeviceSession session,
@@ -339,24 +707,17 @@ public sealed class DaemonHost
 
         var delay = command.Delay?.Id ?? "default";
         _logger.Warning(FormattableString.Invariant($"sending UPS output-off command (delay {delay})."));
-        try
+        var result = await ExecuteDriverCommandAsync(session.Driver, command, ct).ConfigureAwait(false);
+        if (result.Status == CommandResultStatus.Ok)
         {
-            var result = await session.Driver.ExecuteAsync(command, ct).ConfigureAwait(false);
-            if (result.Status == CommandResultStatus.Ok)
-            {
-                _logger.Info("UPS output-off command accepted.");
-            }
-            else
-            {
-                var reason = string.IsNullOrWhiteSpace(result.Reason)
-                    ? result.Status.ToString()
-                    : FormattableString.Invariant($"{result.Status}: {result.Reason}");
-                _logger.Error(FormattableString.Invariant($"UPS output-off command failed: {reason}"));
-            }
+            _logger.Info("UPS output-off command accepted.");
         }
-        catch (Exception ex) when (ex is UpsTransportException or UpsProtocolException or NotSupportedException or IOException or InvalidOperationException)
+        else
         {
-            _logger.Error(FormattableString.Invariant($"UPS output-off command failed: {ex.Message}"));
+            var reason = string.IsNullOrWhiteSpace(result.Reason)
+                ? result.Status.ToString()
+                : FormattableString.Invariant($"{result.Status}: {result.Reason}");
+            _logger.Error(FormattableString.Invariant($"UPS output-off command failed: {reason}"));
         }
     }
 
@@ -411,80 +772,358 @@ public sealed class DaemonHost
 
     private async Task<bool> ReloadConfigIfNeededAsync()
     {
-        string text;
+        await _configGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!File.Exists(_configPath))
+            string text;
+            try
+            {
+                if (!File.Exists(_configPath))
+                {
+                    return false;
+                }
+
+                text = File.ReadAllText(_configPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.Warning(FormattableString.Invariant($"Cannot read configuration '{_configPath}': {ex.Message}"));
+                return false;
+            }
+
+            if (string.Equals(text, _lastConfigText, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            text = File.ReadAllText(_configPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.Warning(FormattableString.Invariant($"Cannot read configuration '{_configPath}': {ex.Message}"));
-            return false;
-        }
+            _lastConfigText = text;
+            MecmonConfig next;
+            try
+            {
+                next = ConfigJson.Deserialize(text);
+            }
+            catch (Exception ex) when (ex is ConfigLoadException or ConfigValidationException)
+            {
+                _logger.Error(FormattableString.Invariant($"Configuration reload failed: {ex.Message}"));
+                return false;
+            }
 
-        if (string.Equals(text, _lastConfigText, StringComparison.Ordinal))
-        {
-            return false;
+            var previous = CurrentConfig;
+            Volatile.Write(ref _config, next);
+            await ApplyConfigChangeAsync(previous, next).ConfigureAwait(false);
+            return DeviceChanged(previous, next);
         }
+        finally
+        {
+            _configGate.Release();
+        }
+    }
 
-        _lastConfigText = text;
-        MecmonConfig next;
-        try
-        {
-            next = ConfigJson.Deserialize(text);
-        }
-        catch (Exception ex) when (ex is ConfigLoadException or ConfigValidationException)
-        {
-            _logger.Error(FormattableString.Invariant($"Configuration reload failed: {ex.Message}"));
-            return false;
-        }
-
-        var previous = _config;
-        _config = next;
+    private async Task ApplyConfigChangeAsync(MecmonConfig previous, MecmonConfig next)
+    {
         _logger.MinimumLevel = next.Log.Level;
         _logger.Info("Configuration reloaded.");
 
-        if (_writer is not null &&
-            (previous.History != next.History ||
-             previous.Device.SampleIntervalSeconds != next.Device.SampleIntervalSeconds))
+        if ((previous.History != next.History ||
+             previous.Device.SampleIntervalSeconds != next.Device.SampleIntervalSeconds) &&
+            _writer is not null)
         {
-            var replacement = CreateWriter();
-            await _writer.DisposeAsync().ConfigureAwait(false);
-            _writer = replacement;
+            await ReplaceWriterAsync().ConfigureAwait(false);
         }
 
+        if (DeviceChanged(previous, next))
+        {
+            _pendingDeviceRediscover = true;
+        }
+
+        if (previous.Api != next.Api)
+        {
+            ScheduleApiRestart();
+        }
+    }
+
+    private static bool DeviceChanged(MecmonConfig previous, MecmonConfig next)
+    {
         return previous.Device.Transport != next.Device.Transport ||
             !string.Equals(previous.Device.VendorId, next.Device.VendorId, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(previous.Device.ProductId, next.Device.ProductId, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(previous.Device.SerialPort, next.Device.SerialPort, StringComparison.Ordinal);
     }
 
-    private HistoryWriter CreateWriter()
+    private ApiServerOptions? BuildApiServerOptions(MecmonConfig config)
     {
-        var store = _store ?? throw new InvalidOperationException("The history store is not open.");
-        return new HistoryWriter(
-            store,
-            _config.History,
-            TimeSpan.FromSeconds(_config.Device.SampleIntervalSeconds),
-            _timeProvider,
-            message => _logger.Warning(message));
+        string? unixSocket = null;
+        if (OperatingSystem.IsLinux() && _paths.ApiSocketPath is not null)
+        {
+            unixSocket = string.IsNullOrWhiteSpace(config.Api.UnixSocket)
+                ? _paths.ApiSocketPath
+                : config.Api.UnixSocket;
+        }
+
+        IPEndPoint? httpEndpoint = null;
+        if (config.Api.Http.Enabled)
+        {
+            if (!IPEndPoint.TryParse(config.Api.Http.Listen, out var endpoint) || endpoint.Port <= 0)
+            {
+                throw new ConfigValidationException(["api.http.listen must be an IP address and port."]);
+            }
+
+            httpEndpoint = endpoint;
+        }
+
+        if (unixSocket is null && httpEndpoint is null)
+        {
+            return null;
+        }
+
+        var token = string.IsNullOrWhiteSpace(config.Api.Token) ? null : config.Api.Token;
+        return new ApiServerOptions(httpEndpoint, unixSocket, token);
     }
 
-    private async ValueTask DisposeWriterAsync()
+    private async Task StartApiAsync(MecmonConfig config, CancellationToken ct)
     {
-        if (_writer is null)
+        var options = BuildApiServerOptions(config);
+        if (options is null)
         {
             return;
         }
 
-        var writer = _writer;
-        _writer = null;
+        await _apiGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await StartApiHostLockedAsync(options, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _apiGate.Release();
+        }
+    }
+
+    private async Task StartApiHostLockedAsync(ApiServerOptions options, CancellationToken ct)
+    {
+        var host = new ApiHost(options, this);
+        try
+        {
+            await host.StartAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await host.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        _apiHost = host;
+        if (options.UnixSocketPath is not null)
+        {
+            _logger.Info(FormattableString.Invariant($"API listening on unix:{options.UnixSocketPath}"));
+        }
+
+        if (options.HttpEndpoint is { } endpoint)
+        {
+            _logger.Info(FormattableString.Invariant($"API listening on http://{endpoint.Address}:{endpoint.Port}"));
+        }
+    }
+
+    private async Task StopApiAsync(CancellationToken ct)
+    {
+        await _apiGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await StopApiHostLockedAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _apiGate.Release();
+        }
+    }
+
+    private async Task StopApiHostLockedAsync(CancellationToken ct)
+    {
+        var host = _apiHost;
+        _apiHost = null;
+        if (host is null)
+        {
+            return;
+        }
+
+        await host.StopAsync(ct).ConfigureAwait(false);
+        await host.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private void ScheduleApiRestart()
+    {
+        _ = RestartApiSafelyAsync();
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "A runtime API listener change failure is logged and the daemon keeps monitoring.")]
+    private async Task RestartApiSafelyAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
+            if (_stopping)
+            {
+                return;
+            }
+
+            await _apiGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_stopping)
+                {
+                    return;
+                }
+
+                await StopApiHostLockedAsync(CancellationToken.None).ConfigureAwait(false);
+                var options = BuildApiServerOptions(CurrentConfig);
+                if (options is null)
+                {
+                    _logger.Info("API listeners disabled by configuration.");
+                }
+                else
+                {
+                    await StartApiHostLockedAsync(options, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _apiGate.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(FormattableString.Invariant($"API listener update failed: {ex.Message}"));
+        }
+    }
+
+    private void UpdatePolicyStatus(ShutdownPolicy policy)
+    {
+        var snapshot = new PolicyStatusSnapshot(
+            policy.State,
+            policy.StateSince,
+            policy.OutageStartedAt,
+            policy.ShutdownDeadline,
+            policy.ShutdownScheduledAt,
+            policy.ShutdownCommitted);
+        lock (_runtimeGate)
+        {
+            _policyStatus = snapshot;
+        }
+    }
+
+    private HistoryWriter CreateWriter()
+    {
+        var store = _store ?? throw new InvalidOperationException("The history store is not open.");
+        var config = CurrentConfig;
+        return new HistoryWriter(
+            store,
+            config.History,
+            TimeSpan.FromSeconds(config.Device.SampleIntervalSeconds),
+            _timeProvider,
+            message => _logger.Warning(message));
+    }
+
+    private void StartWriter()
+    {
+        var writer = CreateWriter();
+        var cts = new CancellationTokenSource();
+        var task = writer.RunAsync(cts.Token);
+        lock (_writerGate)
+        {
+            _writer = writer;
+            _writerCts = cts;
+            _writerTask = task;
+        }
+    }
+
+    private async Task ReplaceWriterAsync()
+    {
+        HistoryWriter? oldWriter;
+        CancellationTokenSource? oldCts;
+        Task? oldTask;
+        var writer = CreateWriter();
+        var cts = new CancellationTokenSource();
+        var task = writer.RunAsync(cts.Token);
+        lock (_writerGate)
+        {
+            oldWriter = _writer;
+            oldCts = _writerCts;
+            oldTask = _writerTask;
+            _writer = writer;
+            _writerCts = cts;
+            _writerTask = task;
+        }
+
+        if (oldWriter is null)
+        {
+            return;
+        }
+
+        if (oldCts is not null)
+        {
+            await oldCts.CancelAsync().ConfigureAwait(false);
+        }
+
+        if (oldTask is not null)
+        {
+            await oldTask.ConfigureAwait(false);
+        }
+
+        await oldWriter.DisposeAsync().ConfigureAwait(false);
+        oldCts?.Dispose();
+    }
+
+    private async Task StopWriterAsync()
+    {
+        HistoryWriter? writer;
+        CancellationTokenSource? cts;
+        Task? task;
+        lock (_writerGate)
+        {
+            writer = _writer;
+            cts = _writerCts;
+            task = _writerTask;
+            _writer = null;
+            _writerCts = null;
+            _writerTask = null;
+        }
+
+        if (writer is null)
+        {
+            return;
+        }
+
+        if (cts is not null)
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+        }
+
+        if (task is not null)
+        {
+            await task.ConfigureAwait(false);
+        }
+
         await writer.DisposeAsync().ConfigureAwait(false);
+        cts?.Dispose();
+    }
+
+    private void EnqueueSample(UpsSnapshot snapshot)
+    {
+        lock (_writerGate)
+        {
+            _writer?.Enqueue(snapshot);
+        }
+    }
+
+    private void EnqueueEvent(string kind, string? detail, DateTimeOffset timestamp)
+    {
+        lock (_writerGate)
+        {
+            _writer?.EnqueueEvent(kind, detail, timestamp);
+        }
     }
 
     private async ValueTask TryNotifyAsync(
@@ -506,4 +1145,12 @@ public sealed class DaemonHost
     {
         await Task.Delay(delay, _timeProvider, ct).ConfigureAwait(false);
     }
+
+    private sealed record PolicyStatusSnapshot(
+        PolicyState State,
+        DateTimeOffset StateSince,
+        DateTimeOffset? OutageStartedAt,
+        DateTimeOffset? ShutdownDeadline,
+        DateTimeOffset? ShutdownScheduledAt,
+        bool ShutdownCommitted);
 }

@@ -9,7 +9,7 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–6 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+**Phase 1–7 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
 `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
 factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
 decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
@@ -24,10 +24,15 @@ incremental auto-vacuum, WAL-batched samples/events, age and size-cap retention 
 `mecmonctl history forecast` (`docs/retention.md`). Daemon host (`DaemonHost`), JSON
 source-generated config with validation and hot reload (`docs/config.md`), `MecmonLogger`,
 `IPaths`/`ISystemPower` platform seams, Linux/Windows paths, systemd `sd_notify`, fake
-device support, systemd unit (`Type=notify`) and udev rule.
+device support, systemd unit (`Type=notify`) and udev rule. API layer (`Mecmon.Api`:
+`ApiServer`, `ApiHost`, `IApiBackend`, source-gen DTOs, bearer auth, SSE hub) wired into
+`DaemonHost`: status/device/events/history/config/commands, manual `shutdown_os_and_ups`,
+background history writer, serialized SQLite access, dynamic API listener reload, Unix
+socket + optional HTTP. `mecmonctl`: status, device info/probe, history stats/query/forecast,
+config get/set, command, shutdown, events (`docs/api.md`).
 
-Next: **phase 7** — API + `mecmonctl`. Remaining phase-1 placeholders:
-`Mecmon.Api/SpikeApi.cs`, Agent `Program.cs` and the UI hello views.
+Next: **phase 8** — notifications (tray balloon + SMTP). Remaining phase-1 placeholders:
+Agent `Program.cs` and the UI hello views.
 
 ## Build & test
 
@@ -54,6 +59,7 @@ Toolchain: .NET 11 SDK 11.0.101 (`net11.0`), Avalonia 12.2.2, xunit 2.9.3.
 | `docs/PLAN.md` | locked decisions, layout, phases, retention maths, UI copy rules |
 | `docs/retention.md` | SQLite schema/scaling, WAL/batching, retention pruning, forecast formula/calibration |
 | `docs/config.md` | config paths, JSON schema/defaults/validation, hot reload, daemon options |
+| `docs/api.md` | HTTP API endpoints/JSON/SSE, auth, command ids/warnings, `mecmonctl` commands |
 | `docs/architecture.md` | driver/transport/canonical-model design, add-a-protocol checklist |
 | `docs/protocol.md` | MEC0003 wire protocol, evidence, pacing/lock-up rules (mandatory) |
 | `docs/compatibility.md` | in-scope UPSes/brands, how to check a new one |

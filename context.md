@@ -8,22 +8,32 @@ bridge (`0001:0000`, firmware `V3.8`).
 
 ## State
 
-**Phases 1–6 done; next is phase 7 — API + `mecmonctl`.**
+**Phases 1–7 done; next is phase 8 — notifications (`docs/api.md` covers phase 7).**
 
 - Scaffold/CI/AOT gate, driver layer + `mec0003` driver, transports (Windows HID, Linux
   usbfs, Fake), pacing/discovery/sampler, `mecmonctl device probe` (Windows live read
   verified, Q1 only), policy state machine, SQLite storage/retention/forecast
   (`mecmonctl history forecast`), and daemon host/config/logging/systemd/udev.
+- Phase 7: `Mecmon.Api` (`ApiServer`/`ApiHost`/`IApiBackend`, source-gen DTOs, bearer auth,
+  SSE event hub), `DaemonHost` API endpoints (status/device/events/history/config/commands,
+  manual shutdown, background history writer, serialized SQLite, dynamic listener reload,
+  Unix socket + optional HTTP), and `mecmonctl` status/device info/history stats/query/
+  config get|set/command/shutdown/events.
 - Recent modules: `ShutdownPolicy`/`ShutdownPolicyOptions`/`PolicyEvent`,
   `HistoryStore`/`HistoryWriter`/`HistoryForecast`/`HistoryOptions` (`docs/retention.md`),
   `DaemonHost`, `MecmonConfig` + `ConfigJson` + `MecmonLogger` (`docs/config.md`),
-  `PlatformPaths`/`PlatformSystemPower`/`SystemdNotifier`, fake MEC0003 transport.
-- Remaining placeholders: `Mecmon.Api/SpikeApi.cs`, Agent `Program.cs`, UI hello views.
-- Phases remaining: 7 API/CLI · 8 notifications · 9 Avalonia UI (desktop + browser) ·
-  10 agent pairing · 11 release artifacts · 12 docs/README polish.
+  `PlatformPaths`/`PlatformSystemPower`/`SystemdNotifier`, fake MEC0003 transport,
+  `ApiModels`/`ApiServer`/`IApiBackend`, `CliApi`.
+- Remaining placeholders: Agent `Program.cs`, UI hello views; phase 8+.
+- Phases remaining: 8 notifications · 9 Avalonia UI (desktop + browser) · 10 agent
+  pairing · 11 release artifacts · 12 docs/README polish.
 
 ### Gates passed locally
 
+- **7:** API/CLI tests (15) + daemon integration (status/history/config PUT dryRun toggle/
+  commands/HTTP listener enable-disable), Linux WSL daemon/API tests, curl health/status,
+  `mecmonctl` smoke on Windows HTTP and WSL Unix socket, Linux x64 NativeAOT publish of
+  `mecmond` and `mecmonctl` (no IL warnings). All 232 tests pass; build/format clean.
 - **6:** config validation/hot reload, logging levels, daemon host fake UPS + history +
   `sd_notify`, `mecmond --config` / `--check-config`, WSL Linux AOT publish + smoke.
   Pi `systemctl start mecmon` still needs real hardware.
@@ -47,6 +57,7 @@ bridge (`0001:0000`, firmware `V3.8`).
 | `docs/architecture.md` | driver/transport/canonical model, add-a-protocol checklist |
 | `docs/retention.md` | SQLite schema/scaling, pruning, forecast formula |
 | `docs/config.md` | paths, JSON defaults/validation, hot reload, daemon options |
+| `docs/api.md` | HTTP API endpoints/JSON/SSE, auth, command ids/warnings, `mecmonctl` |
 | `docs/compatibility.md` | UPS/brand scope and checks |
 | `docs/upsmart-features.md` | vendor feature inventory → mecmon mapping |
 | `docs/shutdown-test.md` | verified `S03` output-off run |
@@ -105,4 +116,5 @@ dotnet publish src/Mecmon.Daemon -c Release -r linux-x64 -p:PublishAot=true   # 
 
 2026-12-27/28 RE sessions and live `S03` shutdown test; docs written. 2026-12-28 docs
 review, compatibility, README, licence. 2026-12-29 repo renamed `mecmon`, first push.
-2026-12-30 phases 2–6 built, tested and pushed; CI smoke fix for CLI.
+2026-12-30 phases 2–6 built, tested and pushed; CI smoke fix for CLI; phase 7 API/CLI built
+and verified locally (232 tests, Linux AOT smoke, curl/CLI HTTP + Unix socket).

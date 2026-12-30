@@ -98,13 +98,16 @@ See `docs/retention.md` for the schema, scaling, pruning and forecast formula.
 
 ## `api`
 
-- `api.http.enabled`: default false.
+- `api.http.enabled`: default false. When true `mecmond` listens on `api.http.listen`.
 - `api.http.listen`: `IP:port`, default `127.0.0.1:8080`.
-- `api.unixSocket`: Unix socket path on Linux, default `/run/mecmon.sock`.
-- `api.token`: bearer token; required whenever `api.http.listen` is not loopback.
+- `api.unixSocket`: Unix socket path on Linux, default `/run/mecmon.sock`; the Linux
+  daemon always exposes this socket.
+- `api.token`: bearer token for `/api/v1/*`; required whenever `api.http.listen` is not
+  loopback. `/health` stays unauthenticated.
 
-API listeners are wired in phase 7; validation already enforces the non-loopback token
-rule.
+Endpoints, schemas, SSE events and `curl` examples are in `docs/api.md`. Changing
+`api.*` restarts the API listeners on hot reload; the client should reconnect after a
+short delay.
 
 ## `notify`
 
@@ -133,5 +136,8 @@ The remote shutdown agent protocol is wired in phase 10.
 
 Changes to `log.level`, `device.sampleIntervalSeconds`, `device.discoveryIntervalSeconds`
 and `history.*` are applied immediately. `shutdown.*` changes are applied once the policy
-is on mains (not during an active outage or scheduled shutdown). Changes to
+is on mains (not during an active outage or scheduled shutdown); a manual
+`shutdown_os_and_ups` command uses the current config immediately. Changes to
 `device.transport`, ids or `serialPort` cause the current UPS session to be rediscovered.
+`api.*` changes restart the API listeners. `PUT /api/v1/config` writes the validated
+config atomically and runs the same reload path.

@@ -4,6 +4,7 @@
     <AssemblyName>mecmond</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Mecmon.Api/Mecmon.Api.csproj" />
     <ProjectReference Include="../Mecmon.Core/Mecmon.Core.csproj" />
     <ProjectReference Include="../Mecmon.Drivers/Mecmon.Drivers.csproj" />
     <ProjectReference Include="../Mecmon.Platform/Mecmon.Platform.csproj" />

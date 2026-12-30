@@ -8,6 +8,7 @@ public sealed class HistoryStore : IAsyncDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly TimeProvider _timeProvider;
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
     private HistoryStore(SqliteConnection connection, TimeProvider timeProvider)
@@ -65,63 +66,71 @@ public sealed class HistoryStore : IAsyncDisposable
             return;
         }
 
-        await using var transaction = await _connection.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var sqliteTransaction = (SqliteTransaction)transaction;
-
-        if (samples.Count > 0)
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            await using var command = _connection.CreateCommand();
-            command.Transaction = sqliteTransaction;
-            command.CommandText = """
-                INSERT OR REPLACE INTO samples(ts, in_v, fault_v, out_v, load, freq, batt, temp, flags)
-                VALUES ($ts, $in_v, $fault_v, $out_v, $load, $freq, $batt, $temp, $flags);
-                """;
-            var ts = AddParameter(command, "$ts", SqliteType.Integer);
-            var inV = AddParameter(command, "$in_v", SqliteType.Integer);
-            var faultV = AddParameter(command, "$fault_v", SqliteType.Integer);
-            var outV = AddParameter(command, "$out_v", SqliteType.Integer);
-            var load = AddParameter(command, "$load", SqliteType.Integer);
-            var freq = AddParameter(command, "$freq", SqliteType.Integer);
-            var batt = AddParameter(command, "$batt", SqliteType.Integer);
-            var temp = AddParameter(command, "$temp", SqliteType.Integer);
-            var flags = AddParameter(command, "$flags", SqliteType.Integer);
+            await using var transaction = await _connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+            var sqliteTransaction = (SqliteTransaction)transaction;
 
-            for (var i = 0; i < samples.Count; i++)
+            if (samples.Count > 0)
             {
-                var snapshot = samples[i];
-                ts.Value = snapshot.Timestamp.ToUnixTimeSeconds();
-                inV.Value = DbValue(Scale10(snapshot.InputVoltage));
-                faultV.Value = DbValue(Scale10(snapshot.InputFaultVoltage));
-                outV.Value = DbValue(Scale10(snapshot.OutputVoltage));
-                load.Value = DbValue(snapshot.LoadPercent);
-                freq.Value = DbValue(Scale10(snapshot.FrequencyHz));
-                batt.Value = DbValue(Scale10(snapshot.BatteryVoltage));
-                temp.Value = DbValue(Scale10(snapshot.TemperatureC));
-                flags.Value = (int)snapshot.Flags;
-                await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
-        }
+                await using var command = _connection.CreateCommand();
+                command.Transaction = sqliteTransaction;
+                command.CommandText = """
+                    INSERT OR REPLACE INTO samples(ts, in_v, fault_v, out_v, load, freq, batt, temp, flags)
+                    VALUES ($ts, $in_v, $fault_v, $out_v, $load, $freq, $batt, $temp, $flags);
+                    """;
+                var ts = AddParameter(command, "$ts", SqliteType.Integer);
+                var inV = AddParameter(command, "$in_v", SqliteType.Integer);
+                var faultV = AddParameter(command, "$fault_v", SqliteType.Integer);
+                var outV = AddParameter(command, "$out_v", SqliteType.Integer);
+                var load = AddParameter(command, "$load", SqliteType.Integer);
+                var freq = AddParameter(command, "$freq", SqliteType.Integer);
+                var batt = AddParameter(command, "$batt", SqliteType.Integer);
+                var temp = AddParameter(command, "$temp", SqliteType.Integer);
+                var flags = AddParameter(command, "$flags", SqliteType.Integer);
 
-        if (events.Count > 0)
+                for (var i = 0; i < samples.Count; i++)
+                {
+                    var snapshot = samples[i];
+                    ts.Value = snapshot.Timestamp.ToUnixTimeSeconds();
+                    inV.Value = DbValue(Scale10(snapshot.InputVoltage));
+                    faultV.Value = DbValue(Scale10(snapshot.InputFaultVoltage));
+                    outV.Value = DbValue(Scale10(snapshot.OutputVoltage));
+                    load.Value = DbValue(snapshot.LoadPercent);
+                    freq.Value = DbValue(Scale10(snapshot.FrequencyHz));
+                    batt.Value = DbValue(Scale10(snapshot.BatteryVoltage));
+                    temp.Value = DbValue(Scale10(snapshot.TemperatureC));
+                    flags.Value = (int)snapshot.Flags;
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+            }
+
+            if (events.Count > 0)
+            {
+                await using var command = _connection.CreateCommand();
+                command.Transaction = sqliteTransaction;
+                command.CommandText = "INSERT INTO events(ts, kind, detail) VALUES ($ts, $kind, $detail);";
+                var ts = AddParameter(command, "$ts", SqliteType.Integer);
+                var kind = AddParameter(command, "$kind");
+                var detail = AddParameter(command, "$detail");
+
+                for (var i = 0; i < events.Count; i++)
+                {
+                    var item = events[i];
+                    ts.Value = item.Timestamp.ToUnixTimeSeconds();
+                    kind.Value = item.Kind;
+                    detail.Value = item.Detail ?? (object)DBNull.Value;
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+            }
+
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
+        finally
         {
-            await using var command = _connection.CreateCommand();
-            command.Transaction = sqliteTransaction;
-            command.CommandText = "INSERT INTO events(ts, kind, detail) VALUES ($ts, $kind, $detail);";
-            var ts = AddParameter(command, "$ts", SqliteType.Integer);
-            var kind = AddParameter(command, "$kind");
-            var detail = AddParameter(command, "$detail");
-
-            for (var i = 0; i < events.Count; i++)
-            {
-                var item = events[i];
-                ts.Value = item.Timestamp.ToUnixTimeSeconds();
-                kind.Value = item.Kind;
-                detail.Value = item.Detail ?? (object)DBNull.Value;
-                await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
+            _gate.Release();
         }
-
-        await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<HistorySample>> QuerySamplesAsync(
@@ -131,33 +140,41 @@ public sealed class HistoryStore : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        await using var command = _connection.CreateCommand();
-        command.CommandText = """
-            SELECT ts, in_v, fault_v, out_v, load, freq, batt, temp, flags
-            FROM samples
-            WHERE ts >= $from AND ts <= $to
-            ORDER BY ts;
-            """;
-        AddParameter(command, "$from", SqliteType.Integer).Value = from.ToUnixTimeSeconds();
-        AddParameter(command, "$to", SqliteType.Integer).Value = to.ToUnixTimeSeconds();
-
-        var samples = new List<HistorySample>();
-        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            samples.Add(new HistorySample(
-                DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(0)),
-                Unscale10(reader, 1),
-                Unscale10(reader, 2),
-                Unscale10(reader, 3),
-                GetNullableInt32(reader, 4),
-                Unscale10(reader, 5),
-                Unscale10(reader, 6),
-                Unscale10(reader, 7),
-                (UpsFlags)reader.GetInt32(8)));
-        }
+            await using var command = _connection.CreateCommand();
+            command.CommandText = """
+                SELECT ts, in_v, fault_v, out_v, load, freq, batt, temp, flags
+                FROM samples
+                WHERE ts >= $from AND ts <= $to
+                ORDER BY ts;
+                """;
+            AddParameter(command, "$from", SqliteType.Integer).Value = from.ToUnixTimeSeconds();
+            AddParameter(command, "$to", SqliteType.Integer).Value = to.ToUnixTimeSeconds();
 
-        return samples;
+            var samples = new List<HistorySample>();
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                samples.Add(new HistorySample(
+                    DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(0)),
+                    Unscale10(reader, 1),
+                    Unscale10(reader, 2),
+                    Unscale10(reader, 3),
+                    GetNullableInt32(reader, 4),
+                    Unscale10(reader, 5),
+                    Unscale10(reader, 6),
+                    Unscale10(reader, 7),
+                    (UpsFlags)reader.GetInt32(8)));
+            }
+
+            return samples;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task<IReadOnlyList<HistoryEvent>> QueryEventsAsync(
@@ -169,30 +186,38 @@ public sealed class HistoryStore : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
-        await using var command = _connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, ts, kind, detail
-            FROM events
-            WHERE ts >= $from AND ts <= $to
-            ORDER BY ts, id
-            LIMIT $limit;
-            """;
-        AddParameter(command, "$from", SqliteType.Integer).Value = from.ToUnixTimeSeconds();
-        AddParameter(command, "$to", SqliteType.Integer).Value = to.ToUnixTimeSeconds();
-        AddParameter(command, "$limit", SqliteType.Integer).Value = limit;
-
-        var events = new List<HistoryEvent>();
-        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            events.Add(new HistoryEvent(
-                reader.GetInt64(0),
-                DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1)),
-                reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3)));
-        }
+            await using var command = _connection.CreateCommand();
+            command.CommandText = """
+                SELECT id, ts, kind, detail
+                FROM events
+                WHERE ts >= $from AND ts <= $to
+                ORDER BY ts, id
+                LIMIT $limit;
+                """;
+            AddParameter(command, "$from", SqliteType.Integer).Value = from.ToUnixTimeSeconds();
+            AddParameter(command, "$to", SqliteType.Integer).Value = to.ToUnixTimeSeconds();
+            AddParameter(command, "$limit", SqliteType.Integer).Value = limit;
 
-        return events;
+            var events = new List<HistoryEvent>();
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                events.Add(new HistoryEvent(
+                    reader.GetInt64(0),
+                    DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1)),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3)));
+            }
+
+            return events;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task SetMetaAsync(string key, string value, CancellationToken ct = default)
@@ -201,14 +226,22 @@ public sealed class HistoryStore : IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        await using var command = _connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO meta(k, v) VALUES ($k, $v)
-            ON CONFLICT(k) DO UPDATE SET v = excluded.v;
-            """;
-        AddParameter(command, "$k").Value = key;
-        AddParameter(command, "$v").Value = value;
-        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var command = _connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO meta(k, v) VALUES ($k, $v)
+                ON CONFLICT(k) DO UPDATE SET v = excluded.v;
+                """;
+            AddParameter(command, "$k").Value = key;
+            AddParameter(command, "$v").Value = value;
+            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task<string?> GetMetaAsync(string key, CancellationToken ct = default)
@@ -216,41 +249,57 @@ public sealed class HistoryStore : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        await using var command = _connection.CreateCommand();
-        command.CommandText = "SELECT v FROM meta WHERE k = $k;";
-        AddParameter(command, "$k").Value = key;
-        var value = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        return value is null or DBNull ? null : Convert.ToString(value, CultureInfo.InvariantCulture);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var command = _connection.CreateCommand();
+            command.CommandText = "SELECT v FROM meta WHERE k = $k;";
+            AddParameter(command, "$k").Value = key;
+            var value = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            return value is null or DBNull ? null : Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task<HistoryStats> GetStatsAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var sizeBytes = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
-        await using var command = _connection.CreateCommand();
-        command.CommandText = """
-            SELECT
-                (SELECT COUNT(*) FROM samples),
-                (SELECT MIN(ts) FROM samples),
-                (SELECT MAX(ts) FROM samples),
-                (SELECT COUNT(*) FROM events);
-            """;
-        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            return new HistoryStats(sizeBytes, 0, null, null, 0);
-        }
+            var sizeBytes = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+            await using var command = _connection.CreateCommand();
+            command.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM samples),
+                    (SELECT MIN(ts) FROM samples),
+                    (SELECT MAX(ts) FROM samples),
+                    (SELECT COUNT(*) FROM events);
+                """;
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                return new HistoryStats(sizeBytes, 0, null, null, 0);
+            }
 
-        var sampleCount = reader.GetInt64(0);
-        var oldest = reader.IsDBNull(1)
-            ? (DateTimeOffset?)null
-            : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1));
-        var newest = reader.IsDBNull(2)
-            ? (DateTimeOffset?)null
-            : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(2));
-        var eventCount = reader.GetInt64(3);
-        return new HistoryStats(sizeBytes, sampleCount, oldest, newest, eventCount);
+            var sampleCount = reader.GetInt64(0);
+            var oldest = reader.IsDBNull(1)
+                ? (DateTimeOffset?)null
+                : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1));
+            var newest = reader.IsDBNull(2)
+                ? (DateTimeOffset?)null
+                : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(2));
+            var eventCount = reader.GetInt64(3);
+            return new HistoryStats(sizeBytes, sampleCount, oldest, newest, eventCount);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task<RetentionResult> EnforceRetentionAsync(
@@ -262,50 +311,58 @@ public sealed class HistoryStore : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
 
-        var forecast = HistoryForecast.Compute(sampleInterval, options);
-        var cutoff = _timeProvider.GetUtcNow() - TimeSpan.FromDays(forecast.EffectiveRetentionDays);
-        var cutoffUnix = cutoff.ToUnixTimeSeconds();
-        var deletedSamples = await DeleteSamplesBeforeAsync(cutoffUnix, ct).ConfigureAwait(false);
-        var deletedEvents = await DeleteEventsBeforeAsync(cutoffUnix, ct).ConfigureAwait(false);
-
-        if (deletedSamples > 0 || deletedEvents > 0)
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            await IncrementalVacuumAsync(ct).ConfigureAwait(false);
-        }
+            var forecast = HistoryForecast.Compute(sampleInterval, options);
+            var cutoff = _timeProvider.GetUtcNow() - TimeSpan.FromDays(forecast.EffectiveRetentionDays);
+            var cutoffUnix = cutoff.ToUnixTimeSeconds();
+            var deletedSamples = await DeleteSamplesBeforeAsync(cutoffUnix, ct).ConfigureAwait(false);
+            var deletedEvents = await DeleteEventsBeforeAsync(cutoffUnix, ct).ConfigureAwait(false);
 
-        var capBytes = (long)options.MaxSizeMb * 1024 * 1024;
-        var sizeBytes = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
-        while (sizeBytes > capBytes)
-        {
-            var excess = sizeBytes - capBytes;
-            var batch = (int)Math.Ceiling(excess / HistoryForecast.DefaultBytesPerRow) + 64;
-            var removed = await DeleteOldestSamplesAsync(batch, ct).ConfigureAwait(false);
-            if (removed == 0)
+            if (deletedSamples > 0 || deletedEvents > 0)
             {
-                removed = await DeleteOldestEventsAsync(batch, ct).ConfigureAwait(false);
+                await IncrementalVacuumAsync(ct).ConfigureAwait(false);
+            }
+
+            var capBytes = (long)options.MaxSizeMb * 1024 * 1024;
+            var sizeBytes = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+            while (sizeBytes > capBytes)
+            {
+                var excess = sizeBytes - capBytes;
+                var batch = (int)Math.Ceiling(excess / HistoryForecast.DefaultBytesPerRow) + 64;
+                var removed = await DeleteOldestSamplesAsync(batch, ct).ConfigureAwait(false);
                 if (removed == 0)
+                {
+                    removed = await DeleteOldestEventsAsync(batch, ct).ConfigureAwait(false);
+                    if (removed == 0)
+                    {
+                        break;
+                    }
+
+                    deletedEvents += removed;
+                }
+                else
+                {
+                    deletedSamples += removed;
+                }
+
+                await IncrementalVacuumAsync(ct).ConfigureAwait(false);
+                var nextSize = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+                if (nextSize >= sizeBytes && removed == 0)
                 {
                     break;
                 }
 
-                deletedEvents += removed;
-            }
-            else
-            {
-                deletedSamples += removed;
+                sizeBytes = nextSize;
             }
 
-            await IncrementalVacuumAsync(ct).ConfigureAwait(false);
-            var nextSize = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
-            if (nextSize >= sizeBytes && removed == 0)
-            {
-                break;
-            }
-
-            sizeBytes = nextSize;
+            return new RetentionResult(deletedSamples, deletedEvents, sizeBytes);
         }
-
-        return new RetentionResult(deletedSamples, deletedEvents, sizeBytes);
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async ValueTask DisposeAsync()

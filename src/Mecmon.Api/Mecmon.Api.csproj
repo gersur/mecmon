@@ -5,4 +5,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Mecmon.Core/Mecmon.Core.csproj" />
+    <ProjectReference Include="../Mecmon.Storage/Mecmon.Storage.csproj" />
+  </ItemGroup>
 </Project>
