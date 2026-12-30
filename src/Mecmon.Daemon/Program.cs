@@ -1,4 +1,5 @@
 using Mecmon.Api;
+using Mecmon.Core;
 using Mecmon.Storage;
 
 namespace Mecmon.Daemon;
@@ -15,8 +16,29 @@ public static class Program
 
         try
         {
-            var samples = await SqliteProbe.RunAsync(dbPath).ConfigureAwait(false);
-            Console.WriteLine(FormattableString.Invariant($"sqlite-samples={samples}"));
+            await using (var store = await HistoryStore.OpenAsync(dbPath).ConfigureAwait(false))
+            {
+                var now = TimeProvider.System.GetUtcNow();
+                var snapshot = new UpsSnapshot(
+                    now,
+                    237.0,
+                    0.0,
+                    237.0,
+                    37,
+                    50.0,
+                    13.4,
+                    29.0,
+                    null,
+                    null,
+                    UpsFlags.None,
+                    UpsStatusTokens.Derive(UpsFlags.None, 237.0, 237.0));
+                await store.InsertBatchAsync(
+                    [snapshot],
+                    [new HistoryEventEntry(now, "startup", null)],
+                    CancellationToken.None).ConfigureAwait(false);
+                var stats = await store.GetStatsAsync(CancellationToken.None).ConfigureAwait(false);
+                Console.WriteLine(FormattableString.Invariant($"sqlite-samples={stats.SampleCount}"));
+            }
 
             await using var app = SpikeApi.Build(args, SpikePort);
             await app.StartAsync().ConfigureAwait(false);
@@ -37,9 +59,13 @@ public static class Program
         }
         finally
         {
-            if (File.Exists(dbPath))
+            foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
             {
-                File.Delete(dbPath);
+                var file = dbPath + suffix;
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
             }
         }
     }

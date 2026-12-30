@@ -9,7 +9,7 @@ this file is only the working summary.
 
 ## Current state
 
-**Phase 1–4 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
+**Phase 1–5 done** — solution scaffold + CI skeleton + NativeAOT spike gate; driver layer +
 `mec0003` driver (canonical model, Q1 parser, status bits/tokens, command table, delay grid,
 factory/probe, conformance tests); transports (Windows HID, Linux usbfs, Fake), pacing
 decorator, `DeviceDiscovery` (enumerate → match → paced probe → create), `UpsSampler`, and
@@ -18,12 +18,14 @@ lives in `src/Mecmon.Drivers/` (composition root) to avoid a Core↔driver proje
 Policy state machine (`ShutdownPolicy`, options, events/actions) with fake-clock tests:
 grace timer, battery-low timer, mandatory self-test guard, explicit `CommitShutdown` →
 ordered UPS output-off then OS shutdown actions, `dryRun` emits no actions, stale samples
-ignored but deadlines still expire.
+ignored but deadlines still expire. Storage layer (`HistoryStore`, `HistoryWriter`,
+`HistoryForecast`, `HistoryOptions`): SQLite schema/scaled sample round-trip, WAL +
+incremental auto-vacuum, WAL-batched samples/events, age and size-cap retention pruning,
+`mecmonctl history forecast` (`docs/retention.md`).
 
-Next: **phase 5** — storage + retention + forecast (`SQLite` schema, retention enforcement,
-`mecmonctl history forecast`). Remaining phase-1 placeholders: `Mecmon.Api/SpikeApi.cs`,
-`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Agent `Program.cs` and the UI
-hello views.
+Next: **phase 6** — daemon host, config, logging, systemd/udev. Remaining phase-1
+placeholders: `Mecmon.Api/SpikeApi.cs`, `Mecmon.Daemon/Program.cs`, Agent `Program.cs` and
+the UI hello views.
 
 ## Build & test
 
@@ -48,6 +50,7 @@ Toolchain: .NET 11 SDK 11.0.101 (`net11.0`), Avalonia 12.2.2, xunit 2.9.3.
 | File | Contents |
 |---|---|
 | `docs/PLAN.md` | locked decisions, layout, phases, retention maths, UI copy rules |
+| `docs/retention.md` | SQLite schema/scaling, WAL/batching, retention pruning, forecast formula/calibration |
 | `docs/architecture.md` | driver/transport/canonical-model design, add-a-protocol checklist |
 | `docs/protocol.md` | MEC0003 wire protocol, evidence, pacing/lock-up rules (mandatory) |
 | `docs/compatibility.md` | in-scope UPSes/brands, how to check a new one |

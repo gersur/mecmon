@@ -6,14 +6,15 @@ file is the index and the "what you need to know before touching code" sheet.
 
 ## 0. TL;DR
 
-- **Phase 1–4 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
+- **Phase 1–5 done:** solution scaffold (`Mecmon.slnx`, `global.json`,
   `Directory.Build.props`, `Directory.Packages.props`), all `src/` + `tests/` projects,
   `packaging/`, `.github/workflows/{ci,release}.yml`, the NativeAOT spike gate (verified
   locally and CI green), the driver layer + `mec0003` driver with conformance tests,
   the transports (Windows HID, Linux usbfs, Fake), pacing decorator, device discovery +
-  probe, sampler and `mecmonctl device probe` (Windows live read verified, Q1 only), and
-  the policy state machine with fake-clock tests.
-  Next task: **phase 5 — storage + retention + forecast** (`docs/PLAN.md` §13).
+  probe, sampler and `mecmonctl device probe` (Windows live read verified, Q1 only), the
+  policy state machine with fake-clock tests, and the SQLite storage/retention/forecast
+  layer with `mecmonctl history forecast`.
+  Next task: **phase 6 — daemon host, config, logging, systemd/udev** (`docs/PLAN.md` §13).
 - Scope: a rewrite of **UPSmart** (IDBK) for UPSes with the **MEC0003** USB bridge — Windows
   desktop app + headless Linux daemon + multi-host shutdown agent.
 - Target: **.NET 11 (`net11.0`, SDK 11.0.101)**, Avalonia UI, **NativeAOT on Linux**, self-contained
@@ -132,7 +133,16 @@ the UPS has no "cut when load drops" command.
 4. **Wake-up `0x0a`** — claimed by `gcups-rs` (CLI `wakeup`); untested. `I` (`0x0c`) returns a model
    string (`# 2000VA`) on GreenCell vs firmware (`# V3.8`) here.
 
-## 5. Next step — phase 5 (start here in VS Code)
+## 5. Next step — phase 6 (start here in VS Code)
+
+Phase 5 gate passed locally: `HistoryStore` (schema `samples` WITHOUT ROWID, `events`,
+`meta`; scaled integer measurements; WAL, `synchronous=NORMAL`, incremental auto-vacuum),
+`HistoryWriter` (batched samples/events every `batchCommitSeconds`, flush on dispose,
+enabled flag), `HistoryForecast`/`HistoryOptions` (29.3 bytes/row conservative budget;
+retention clamped to capacity) and `HistoryStore.EnforceRetentionAsync` (age + size-cap
+pruning with incremental vacuum). `mecmonctl history forecast` works with and without
+`--db`. `docs/retention.md` records the schema/scaling/formula; a 200k-row calibration
+measured 28.2 bytes/row on this PC, so the forecast keeps 29.3.
 
 Phase 4 gate passed locally: `ShutdownPolicy` (Core) with `ShutdownPolicyOptions`
 (`onBatteryGraceSeconds=120`, `onBatteryLowSeconds=0`, `dryRun`, `upsOutput=off|stayOff`,
@@ -149,8 +159,7 @@ transports, `PacedTransport` (≥ 500 ms, single-flight, `TimeProvider`), `Devic
 synthesized) and `mecmonctl device probe`; Windows live read verified (236 V in / 235 V out,
 53 %, 49.8 Hz, 13.6 V batt, 29 °C, firmware V3.8, Q1 only — UPSmart stopped first).
 Linux tests and CLI NativeAOT publish verified in WSL; Linux usbfs on the Pi still to test
-on real hardware. Next: phase 5 storage + retention + forecast (SQLite schema, 50 MiB cap,
-`mecmonctl history forecast`).
+on real hardware. Next: phase 6 daemon host, config, logging, systemd/udev.
 
 Phase 1 gate passed locally: Linux/WSL `dotnet build -warnaserror` (0 warnings),
 `dotnet test`, `dotnet format --verify-no-changes`, and `dotnet publish -r linux-x64
@@ -175,8 +184,7 @@ PATH), `clang`, `zlib1g-dev`, `libicu76`, `xvfb` + X11 libs, `gcc-aarch64-linux-
 shared `bin/obj` churn.
 
 Phase 1 placeholders to replace in later phases: `Mecmon.Api/SpikeApi.cs`,
-`Mecmon.Storage/SqliteProbe.cs`, `Mecmon.Daemon/Program.cs`, Agent `Program.cs`,
-UI hello views, the systemd/udev drafts.
+`Mecmon.Daemon/Program.cs`, Agent `Program.cs`, UI hello views, the systemd/udev drafts.
 Packages pinned in `Directory.Packages.props`: Avalonia 12.2.2, Microsoft.Data.Sqlite
 11.0.1, SQLitePCLRaw.bundle_e_sqlite3 3.0.5, xunit 2.9.3. Known traps handled: minimal
 API needs `<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>`
